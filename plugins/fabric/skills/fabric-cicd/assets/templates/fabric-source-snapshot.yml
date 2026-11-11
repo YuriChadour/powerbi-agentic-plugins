@@ -1,0 +1,37 @@
+# Source snapshot only: this pipeline cannot approve or deploy a release.
+# Protect the producer, verify its identity and retain evidence separately.
+trigger: none
+pr: none
+
+parameters:
+- name: agentImage
+  type: string
+  default: ''
+- name: pythonVersion
+  type: string
+  default: '3.11.4'
+
+pool:
+  vmImage: ${{ parameters.agentImage }}
+
+steps:
+- checkout: self
+  fetchDepth: 0
+  persistCredentials: false
+- task: UsePythonVersion@0
+  inputs:
+    versionSpec: ${{ parameters.pythonVersion }}
+- pwsh: |
+    $artifactDirectory = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY 'fabric-source'
+    if (Test-Path -LiteralPath $artifactDirectory) { throw 'Snapshot output directory already exists.' }
+    New-Item -ItemType Directory -Path $artifactDirectory -ErrorAction Stop | Out-Null
+    $snapshot = Join-Path $artifactDirectory 'fabric-source.zip'
+    $metadata = Join-Path $artifactDirectory 'build-metadata.json'
+    python "$env:BUILD_SOURCESDIRECTORY/cicd/pipeline_source_snapshot.py" --repo $env:BUILD_SOURCESDIRECTORY --output $snapshot --metadata $metadata
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  displayName: Validate and package selected DEV revision
+- task: PublishPipelineArtifact@1
+  inputs:
+    targetPath: '$(Build.ArtifactStagingDirectory)/fabric-source'
+    artifact: fabric-source-snapshot
+    publishLocation: pipeline

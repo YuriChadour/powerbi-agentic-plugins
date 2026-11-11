@@ -1,0 +1,26 @@
+# Reference only: include in an approved protected job after reviewing identity,
+# resource permissions, the single secret name and all subsequent job steps.
+# This template does not itself verify the service connection's identity.
+parameters:
+- name: serviceConnection
+  type: string
+- name: vaultName
+  type: string
+- name: secretName
+  type: string
+
+steps:
+- pwsh: |
+    if ($env:VAULT_SECRET_NAME -notmatch '^[A-Za-z0-9-]{1,127}$') {
+      throw 'Select exactly one valid Key Vault secret name.'
+    }
+  displayName: Validate the selected secret name
+  env:
+    VAULT_SECRET_NAME: ${{ parameters.secretName }}
+- task: AzureKeyVault@2
+  displayName: Retrieve the approved secret
+  inputs:
+    azureSubscription: ${{ parameters.serviceConnection }}
+    KeyVaultName: ${{ parameters.vaultName }}
+    SecretsFilter: ${{ parameters.secretName }}
+    RunAsPreJob: false

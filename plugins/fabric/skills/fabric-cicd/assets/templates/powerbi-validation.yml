@@ -1,0 +1,20 @@
+# Register an independent path-scoped Azure Repos build policy after review.
+trigger: none
+pr: none
+parameters:
+- name: agentImage
+  type: string
+  default: ''
+- name: pythonVersion
+  type: string
+  default: '3.11.4'
+pool:
+  vmImage: ${{ parameters.agentImage }}
+steps:
+- checkout: self
+  persistCredentials: false
+- task: UsePythonVersion@0
+  inputs:
+    versionSpec: ${{ parameters.pythonVersion }}
+- script: python cicd/powerbi/validate_powerbi.py --repo . --mapping cicd/pbi-assets.yml
+  displayName: Check explicitly approved Power BI sources

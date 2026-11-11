@@ -1,0 +1,29 @@
+{
+  "skill_name": "fabric-cicd",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Set up Fabric data engineering CI/CD for this repository. Start with a read-only plan and show me what inputs are missing."
+    },
+    {
+      "id": 2,
+      "prompt": "I only want a Power BI release for the mapped report. Check its sources and plan the release without creating Fabric workspaces or asking for Fabric deployment credentials."
+    },
+    {
+      "id": 3,
+      "prompt": "Set up an isolated rehearsal workspace for a DEV commit and give me a manual verification checklist. Do not run notebooks or ingestion unless I choose them."
+    },
+    {
+      "id": 4,
+      "prompt": "My mixed Fabric and Power BI release declares a Fabric prerequisite. Check whether the dependency is configured and tell me what is still unverified before production."
+    },
+    {
+      "id": 5,
+      "prompt": "I need to recover a failed Fabric deployment. Show the retained artifact and protected rollback prerequisites, and keep any Delta data recovery separate."
+    },
+    {
+      "id": 6,
+      "prompt": "I'm starting a Fabric data engineering bug on the configured DEV branch. Route the Jira work area and work type through the branch guard; if a structured selector is unavailable, offer plain-text choices."
+    }
+  ]
+}

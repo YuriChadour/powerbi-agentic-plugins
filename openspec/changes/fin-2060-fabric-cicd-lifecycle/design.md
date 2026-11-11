@@ -8,9 +8,9 @@ See `proposal.md` and `specs/fabric/cicd-lifecycle/spec.md` for the motivation a
 
 **Goals:**
 
-- Provide one orchestrator with explicit modes for planning, bootstrap, configuration, validation, release, status, and rollback guidance.
+- Provide one setup entry point based on the reference bootstrap, with reviewable planning, coordinated application, and status or recovery when needed.
 - Separate reusable lifecycle code from repository-local manifests, source layouts, workspace mappings, Fabric Git connection evidence, and identity references.
-- Reuse source validation locally and in trusted Azure Pipelines.
+- Reuse useful, lightweight source checks from the reference locally or in the existing pipeline flow, without requiring a separate validation pipeline.
 - Make repository and Azure DevOps setup idempotent, diffable, and recoverable.
 - Preserve direct Fabric data-engineering authoring in DEV, a deliberate release from a reviewed DEV commit, protected TEST validation, and protected PROD deployment.
 
@@ -61,24 +61,19 @@ flowchart TD
     O --> W
 ```
 
-### 1. Make `fabric-cicd` a staged orchestrator
+### 1. Generalize the reference setup workflow
 
-The skill will expose a stable command/mode contract while keeping each stage independently testable:
+Start with the Analytics Reporting UAT bootstrap, packaging, deployment and verification dependency set as a connected workflow. Preserve its working interfaces and reference manifest format where practical, parameterize adopter-specific configuration, and change behavior only where required by the declared target and protected release contract. Establish equivalent reference-derived tests before extrapolating to additional environments or replacing existing components. Offline test results and live verification are separate evidence. The user supplies the necessary inputs through one setup entry point, reviews a plan, and initiates the coordinated setup and deployment as applicable. Status, resume and recovery remain available when needed. Validation, workspace and role preparation, artifact creation and pipeline queueing are stages of that workflow, not separately required user-facing setup commands. Internal modules may remain independently testable where useful.
 
-- **Plan/status:** read repository files and Azure DevOps/Fabric metadata; produce a plan or compliance report without writes.
-- **Bootstrap:** render missing repository assets from versioned templates and show file diffs before replacing existing content.
-- **Configure:** apply only approved Azure DevOps policies, environments, protected resources, and permissions; return resource IDs and status.
-- **Validate:** run manifest, source, secret, dependency, and pipeline checks.
-- **Release:** create a revision-bound immutable artifact after validation.
-- **Rollback guidance:** identify and, only after normal approval, redeploy a known-good artifact.
+Planning reads repository files and available Azure DevOps/Fabric metadata without writes. The coordinated apply path renders and configures the approved scope and reports progress and failures. External writes and deployment remain subject to the approved target, identity, guards and applicable protected-resource controls. Release and recovery preserve revision-bound artifacts and separate deployment results from verification results.
 
 The orchestrator delegates workload-specific implementation to existing Fabric skills. Scope-aware branch handling permits direct DEV commits only for explicitly identified Fabric data-engineering work; the generic branch/Jira guard remains responsible for feature/bugfix and Jira rules for Power BI and other work. Mixed work follows each scope’s rules; ambiguity is not an exemption.
 
-**Alternative rejected:** a single all-or-nothing setup command. It would make read-only discovery impossible, mix repository writes with external writes, and make partial recovery difficult.
+**Alternative rejected:** exposing every internal operation as a separate setup command. One coordinated entry point can still support read-only planning, explicit approval and partial recovery.
 
 ### 2. Use a manifest as the repository adapter boundary
 
-Each adopter supplies a `cicd/managed-items.yml` contract describing source root, DEV, TEST and PROD workspaces, managed items, dependencies, exclusions, the DEV branch mapping, and protected TEST and PROD identity references. Record the DEV workspace Git connection, branch/path, initial synchronization direction/result, and source revision. Validate the contract before creating pipelines and pass it to the release builder and deployment runner.
+Each adopter supplies a `cicd/managed-items.yml` contract describing source root, DEV, TEST and PROD workspaces, managed items, dependencies, exclusions, the DEV branch mapping, and protected TEST and PROD identity references. Fabric releases require the DEV workspace Git connection and verified branch/path and initial synchronization direction, result and source revision. Validate the contract before creating pipelines and pass it to the release builder and deployment runner. Power BI-only releases do not require a Fabric Git connection.
 
 The bootstrap stage may create a starter manifest only when the user supplies or confirms the workspace and managed-item mapping. It cannot infer a production identity from a display name or silently include all workspace items.
 
@@ -102,7 +97,7 @@ The generated lifecycle follows these stages:
 4. Deploy and verify the artifact in protected TEST.
 5. Bind TEST verification and approval to the digest, then deploy the same artifact to protected PROD and retain evidence.
 
-Adapt the reference's `fabric-release-stages.yml` into shared build/package/deploy/verify/audit behavior and thin `fabric-test.yml` and `fabric-prod.yml` wrappers; the reference's `fabric-dev.yml` is an input to adapt, not a generated DEV release. Each target supplies workspace, protected environment, service connection/identity, audit scope, parameters, and its write guard (`ALLOW_FABRIC_TEST_WRITE` or `ALLOW_FABRIC_PROD_WRITE`). The shared logic verifies the immutable artifact and installs pinned dependencies. TEST deployment is repeatable and metadata/definition-only; configured execution/integration checks run in TEST without transporting rows, credentials, schedules, triggers or generated endpoints as release content. Release pipelines must reject the DEV workspace as a deployment target.
+Adapt the reference's TEST and PROD pipelines into shared build/package/deploy/verify/audit behavior and thin `fabric-test.yml` and `fabric-prod.yml` wrappers. The later reference snapshot independently builds in each wrapper, so it must be changed to promote one TEST-verified artifact; it does not itself establish that promotion contract. Do not generate a DEV deployment wrapper. Each target supplies workspace, protected environment, service connection/identity, audit scope, parameters, and its write guard (`ALLOW_FABRIC_TEST_WRITE` or `ALLOW_FABRIC_PROD_WRITE`). The shared logic verifies the immutable artifact and installs pinned dependencies. TEST deployment is repeatable and metadata/definition-only; configured execution/integration checks run in TEST without transporting rows, credentials, schedules, triggers or generated endpoints as release content. Release pipelines must reject the DEV workspace as a deployment target.
 
 Illustrative wrapper contract (parameters are resolved from approved adopter configuration, not hard-coded):
 
@@ -120,7 +115,7 @@ extends:
 
 The shared pipeline builds once and passes the stored artifact and digest to TEST and PROD; separate wrappers cannot independently build or implicitly select a newer artifact. The example is illustrative and must be rendered and validated against the actual Azure Pipelines template contract during implementation.
 
-Secretless source validation does not obtain Fabric deployment identities. PR validation for other scopes remains subject to their existing policies.
+Basic source checks examine repository files and do not run notebooks in Fabric or establish runtime success. They do not require Fabric deployment identities. Reuse the existing pipeline flow where practical; a separate source-validation pipeline is not required. PR validation for other scopes remains subject to their existing policies.
 
 The DEV workspace is the shared authoring environment. The Data Engineering extension edits workspace items; the operator reviews pending workspace changes and uses Fabric Git integration to commit selected supported items to the configured DEV branch. Validate and deliberately select the exact DEV commit for release, checking that it contains the intended scope and accounting for pending or unfinished workspace changes. Later workspace changes do not change that release. No feature/bugfix branch, PR, export-based synchronization, or DEV drift gate is required for this Fabric data-engineering scope. Confirm supported Git and deployment item types; explicitly report unsupported items and dependencies.
 
@@ -160,7 +155,7 @@ The lifecycle will model cross-domain dependencies explicitly: a Power BI releas
 
 Repository configuration may declare non-secret references to the approved service connections, protected variable groups, Key Vault-backed variables, pinned tool versions, agent queue, and target workspace IDs. A preflight must verify the protected resource can retrieve the required secret without logging its value before release readiness is granted. Secret values remain in protected Azure DevOps resources. TEST and PROD wrappers use separate environments, target-specific deployment identity/service-connection references and write guards, while the shared stages accept only the resolved artifact and target contract. Verification and audit scripts must work for both targets and must fail closed when the target guard, protected identity, or required agent authorization is absent.
 
-### 10. Ship the complete reference as a parameterized starter bundle
+### 10. Ship the applicable reference workflow as a parameterized starter bundle
 
 Inventory every tracked file at the reference commit and document its source, disposition, modifications, and tests. Package reusable code and templates with the skill; adopters do not need the reference checkout or network access to render the bundle. The initial disposition is:
 
@@ -192,7 +187,7 @@ The newer reference marks manual verification and controlled rehearsal complete.
 
 ### 11. Bind trusted execution and release evidence
 
-PR validation uses secretless source checks. Protected deployment identities are available only to authorized release stages; PR changes must not execute with those identities.
+Where PR source checks are used, they examine files without protected Fabric deployment identities. Protected deployment identities are available only to authorized release stages; PR changes must not execute with those identities.
 
 Build once from the selected validated DEV revision in a trusted producer, retain the immutable artifact and its digest in an access-controlled artifact store, and bind successful TEST verification, approvals, and PROD deployment to that digest and producer/run identity. PROD retrieves the TEST-verified artifact, not a second build from its own branch; TEST failure, missing or mismatched evidence blocks promotion. Retention must cover promotion and the configured rollback window. Target verification compares supported managed definitions and dependencies against the artifact and includes configured TEST execution/integration checks. Status and evidence record target, digest, verification result, and promotion history. Track owned inventory and explicit tombstones; rollback selects a known-good digest, requires normal protected approval, preserves unmanaged resources and does not delete newly introduced managed items unless an approved deletion plan explicitly authorizes them, then verifies the resulting state and reports any residual items.
 
@@ -241,7 +236,7 @@ Generate `SETUP.md` covering prerequisites, permissions, input collection, offli
 1. Inventory and port applicable reference `cicd/` assets; document the drift comparator as not applicable to this workflow.
 2. Add manifest/configuration schema validation and repository template rendering using the reference README asset map.
 3. Add plan/diff/apply adapters for Azure DevOps policies and protected resources, starting with read-only discovery and dry-run output.
-4. Implement secretless validation, build-once artifact promotion, protected deployment and verification; validate with synthetic fixtures.
+4. Integrate useful basic source checks, build-once artifact promotion, protected deployment and verification; validate with synthetic fixtures and distinguish those fixtures from Fabric runtime results.
 5. Integrate scope-aware `FabricDataEngineer` routing and the DEV branch exception while retaining existing branch/Jira and PR behavior for other work.
 6. Bootstrap the reference Analytics Reporting project in report-only mode, reconcile its existing `cicd/` assets against TEST/PROD shared release stages, target guards, and verification, and record intentional deviations including replacement of its DEV rehearsal.
 7. Enable governance writes and branch policies only for a selected target after an approved plan and applicable resource connectivity checks.

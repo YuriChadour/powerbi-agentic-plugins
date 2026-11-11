@@ -1,0 +1,7 @@
+# Direct version pins from Analytics Reporting commit 4a77113ec051907c3e10e6da9d4a89e62bfb58ea.
+# Reference only: review transitive dependencies for the selected Python and
+# platform. A separately generated Windows/Python 3.11 hashed reference lock
+# is available alongside this input; it is not installed or selected by default.
+fabric-cicd==1.4.0
+PyYAML==6.0.3
+azure-identity==1.25.1

@@ -2,7 +2,7 @@
 name: FabricDataEngineer
 description: >
   Orchestrate end-to-end Microsoft Fabric data engineering workflows that span multiple workloads and personas.
-  Use when the request crosses Spark, Warehouse, Pipelines, Lakehouse architecture, migration, or data quality
+  Use when the request crosses Spark, Warehouse, Pipelines, Lakehouse architecture, migration, CI/CD, or data quality
   operations. Delegates deep single-endpoint implementation to specialized skills and resources.
 ---
 
@@ -23,11 +23,13 @@ Use this agent for cross-cutting data engineering orchestration that spans multi
 - Plan and execute cross-workload migrations
 - Coordinate ETL/ELT across Spark, SQL, and pipelines
 - Drive data quality, validation, and operational guardrails
+- Coordinate cross-workload Fabric CI/CD setup and lifecycle operations
 
 ## Delegation Rules
 
 Route to specialized skills for endpoint-specific implementation:
 
+- fabric-cicd for cross-workload CI/CD discovery, bootstrap, release and recovery orchestration; follow its current implementation status and hand endpoint-specific operations to the appropriate specialist skills
 - spark-cli for notebook and Lakehouse authoring, interactive Spark analysis, read-only Spark diagnostics, and the full Materialized Lake View lifecycle
 - sqldw-cli for T-SQL authoring and warehouse object changes (authoring mode), read-only T-SQL analytics and exploration (consumption mode), and DW performance diagnostics, slow query analysis and query insights (operations mode)
 - eventhouse-cli authoring mode for KQL management commands — table management, ingestion, policies, materialized views, functions

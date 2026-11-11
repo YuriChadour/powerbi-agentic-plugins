@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from uuid import UUID
 
 
@@ -29,7 +29,7 @@ def validate(config: object) -> list[str]:
             errors.append(f"{label}.name must be nonempty and unique")
         else:
             names.add(name)
-        if not isinstance(source, str) or not source.strip() or Path(source).is_absolute() or ".." in Path(source.replace("\\", "/")).parts:
+        if not isinstance(source, str) or not source.strip() or not PurePosixPath(source.replace("\\", "/")).parts or PurePosixPath(source.replace("\\", "/")).is_absolute() or ".." in PurePosixPath(source.replace("\\", "/")).parts or ":" in source or any(ord(char) < 32 or ord(char) == 127 for char in source):
             errors.append(f"{label}.source must be a nonempty repository-relative path")
         try:
             if not isinstance(workspace, str) or UUID(workspace).int == 0:
@@ -48,12 +48,13 @@ def validate(config: object) -> list[str]:
 
 
 def main() -> int:
+    from strict_json import loads as strict_loads
     parser = argparse.ArgumentParser(description="Validate a JSON-formatted YAML Power BI mapping")
     parser.add_argument("mapping", type=Path, help="Explicit pbi-assets.yml mapping (JSON is valid YAML)")
     args = parser.parse_args()
     try:
-        config = json.loads(args.mapping.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
+        config = strict_loads(args.mapping.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError, ValueError):
         parser.exit(2, "Cannot read mapping as JSON-formatted YAML.\n")
     errors = validate(config)
     for error in errors:

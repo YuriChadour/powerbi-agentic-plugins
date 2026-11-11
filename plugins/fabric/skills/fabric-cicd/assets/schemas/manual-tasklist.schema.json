@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/fabric-cicd/manual-tasklist.schema.json",
+  "title": "Fabric CI/CD pending manual task list: structural shape",
+  "description": "Pending tasks only; recorded results belong in separate evidence.",
+  "type": "object", "additionalProperties": false,
+  "required": ["version", "status", "target_class", "target_selector", "source_revision", "runtime_selected", "checks", "verification_authenticated"],
+  "properties": {
+    "version": {"const": 1}, "status": {"const": "pending"},
+    "target_class": {"enum": ["rehearsal", "test", "prod"]},
+    "target_selector": {"type": "object", "additionalProperties": false, "required": ["kind", "value"], "properties": {"kind": {"enum": ["id", "name"]}, "value": {"type": "string", "minLength": 1}}},
+    "source_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "runtime_selected": {"type": "boolean"},
+    "verification_authenticated": {"const": false},
+    "checks": {"type": "array", "minItems": 5, "uniqueItems": true,
+      "allOf": [
+        {"contains": {"properties": {"id": {"const": "workspace"}}}},
+        {"contains": {"properties": {"id": {"const": "lakehouse"}}}},
+        {"contains": {"properties": {"id": {"const": "bindings"}}}},
+        {"contains": {"properties": {"id": {"const": "schedules"}}}}
+      ],
+      "items": {"oneOf": [
+      {"type": "object", "additionalProperties": false, "required": ["id", "kind", "status"], "properties": {"id": {"enum": ["workspace", "lakehouse", "bindings", "schedules"]}, "kind": {"enum": ["workspace", "lakehouse", "bindings", "schedules"]}, "status": {"const": "pending"}}, "allOf": [
+        {"if": {"properties": {"kind": {"const": "workspace"}}}, "then": {"properties": {"id": {"const": "workspace"}}}},
+        {"if": {"properties": {"kind": {"const": "lakehouse"}}}, "then": {"properties": {"id": {"const": "lakehouse"}}}},
+        {"if": {"properties": {"kind": {"const": "bindings"}}}, "then": {"properties": {"id": {"const": "bindings"}}}},
+        {"if": {"properties": {"kind": {"const": "schedules"}}}, "then": {"properties": {"id": {"const": "schedules"}}}}
+      ]},
+      {"type": "object", "additionalProperties": false, "required": ["id", "kind", "item_path", "status"], "properties": {"id": {"type": "string", "pattern": "^item-[a-f0-9]{64}$"}, "kind": {"const": "item"}, "item_path": {"type": "string", "minLength": 1}, "status": {"const": "pending"}}}
+    ]}}
+  }
+}

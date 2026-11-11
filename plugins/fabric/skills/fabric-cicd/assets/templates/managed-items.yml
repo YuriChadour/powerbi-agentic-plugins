@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "source_root": "fabric",
+  "workspaces": {"dev": {"id": ""}, "test": {"id": ""}, "prod": {"id": ""}},
+  "dev_git": {
+    "workspace_id": "", "branch": "", "directory": "fabric",
+    "repository": {"provider": "GitHub", "repository": "", "owner": ""},
+    "initial_sync": {"direction": "", "result": "", "source_revision": ""}
+  },
+  "protected_resources": {
+    "test": {"environment": "", "identity_reference": "", "write_guard": "ALLOW_FABRIC_TEST_WRITE"},
+    "prod": {"environment": "", "identity_reference": "", "write_guard": "ALLOW_FABRIC_PROD_WRITE"}
+  },
+  "managed_items": [],
+  "exclusions": ["data_rows", "generated_endpoints", "schedules", "run_history", "credentials"]
+}

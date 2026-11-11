@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/fabric-cicd/managed-item-link.schema.json",
+  "title": "Fabric CI/CD explicit source-to-target item link",
+  "description": "Structural validation only; snapshot, target, producer, approval and link provenance require separate verification.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "workspace_id", "item_id", "item_path", "source_logical_id", "item_type", "display_name", "source_revision", "artifact_sha256"],
+  "properties": {
+    "version": {"const": 1},
+    "workspace_id": {"type": "string", "format": "uuid"},
+    "item_id": {"type": "string", "format": "uuid"},
+    "item_path": {"type": "string", "minLength": 1},
+    "source_logical_id": {"type": "string", "format": "uuid"},
+    "item_type": {"enum": ["Lakehouse", "Notebook", "DataPipeline"]},
+    "display_name": {"type": "string", "minLength": 1},
+    "source_revision": {"type": "string", "pattern": "^[a-f0-9]{40}$"},
+    "artifact_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+  }
+}

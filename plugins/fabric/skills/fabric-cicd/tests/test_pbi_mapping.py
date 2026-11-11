@@ -21,6 +21,12 @@ class MappingTests(unittest.TestCase):
         bad = {"approved": True, "mappings": [{"name": "x", "source": "../outside", "workspace_id": "not-a-uuid", "password": "ignored"}]}
         self.assertGreaterEqual(len(module.validate(bad)), 3)
 
+    def test_windows_paths_and_control_characters_are_rejected(self):
+        for source in (r"C:\outside", r"\\server\share", "pbi/name:stream", "pbi/name\nother"):
+            with self.subTest(source=source):
+                value = {"approved": True, "mappings": [{"name": "r", "source": source, "workspace_id": "11111111-1111-4111-8111-111111111111"}]}
+                self.assertTrue(module.validate(value))
+
 
 if __name__ == "__main__":
     unittest.main()

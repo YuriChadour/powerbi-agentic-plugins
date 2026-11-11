@@ -1,0 +1,20 @@
+# Azure Repos path-scoped build validation invokes this pipeline through policy.
+# Select a hosted agent image explicitly when creating the pipeline.
+trigger: none
+pr: none
+
+parameters:
+- name: agentImage
+  type: string
+  default: ''
+- name: pythonVersion
+  type: string
+  default: '3.11.4'
+
+pool:
+  vmImage: ${{ parameters.agentImage }}
+
+steps:
+- template: validation-steps.yml
+  parameters:
+    pythonVersion: ${{ parameters.pythonVersion }}

@@ -6,7 +6,7 @@ Establishes a reusable, idempotent Fabric CI/CD lifecycle for a new or existing 
 
 ### Requirement: Discover and classify the repository delivery scope
 
-The capability SHALL inspect the repository and identify Fabric source roots, Power BI source roots, existing CI/CD assets, target branches, configured managed items, and any Fabric Git connection state before proposing changes. It SHALL classify the repository as Fabric-only, Power BI-only, mixed, or unconfigured and SHALL surface missing or ambiguous inputs before bootstrap. When Fabric Git synchronization is in scope, it SHALL record the initial synchronization direction, result, source revision, and target branch before enabling promotion.
+The capability SHALL inspect the repository and identify Fabric source roots, Power BI source roots, existing CI/CD assets, target branches, configured managed items, and Fabric Git connection state before proposing changes. It SHALL classify the repository as Fabric-only, Power BI-only, mixed, or unconfigured and SHALL surface missing or ambiguous inputs before bootstrap. Fabric releases SHALL require the DEV workspace Git connection and recorded initial synchronization direction, result, source revision, and target branch before release or promotion. Power BI-only releases SHALL NOT require Fabric Git integration.
 
 #### Scenario: New Fabric repository is discovered
 
@@ -30,7 +30,7 @@ The capability SHALL inspect the repository and identify Fabric source roots, Po
 
 #### Scenario: Fabric Git synchronization evidence is missing
 
-- **WHEN** Fabric Git integration is used and its initial synchronization direction, result, or source revision is not recorded
+- **WHEN** a Fabric release is requested and the DEV workspace Git connection or its initial synchronization direction, result, source revision, or target branch is missing or unverified
 - **THEN** the capability SHALL report the missing evidence and SHALL not mark Fabric synchronization or promotion as ready
 
 ### Requirement: Bootstrap a repository CI/CD contract
@@ -183,7 +183,7 @@ Shared DEV SHALL remain available for interactive human and agent authoring and 
 #### Scenario: Source validation runs
 
 - **WHEN** the selected DEV commit is validated for release
-- **THEN** the lifecycle SHALL perform secretless source validation and SHALL not import, publish, or overwrite DEV definitions
+- **THEN** the lifecycle SHALL perform the applicable basic repository checks without importing, publishing, or overwriting DEV definitions; these checks SHALL NOT be reported as evidence that a notebook or pipeline ran successfully in Fabric
 
 #### Scenario: PROD promotion is approved
 
@@ -219,9 +219,9 @@ After TEST or PROD deployment, the lifecycle SHALL verify configured managed def
 - **WHEN** an authorized operator requests rollback after a partial or failed promotion
 - **THEN** the lifecycle SHALL identify the selected known-good artifact and digest, record its target and verification history, and require the normal protected deployment approval before writing it
 
-### Requirement: Provide safe lifecycle modes and protect secrets
+### Requirement: Provide a coordinated lifecycle and protect secrets
 
-The capability SHALL expose distinct planning, bootstrap, configure, validate, release, status, and rollback-oriented operations. Read-only modes SHALL not mutate repository or external state; mutating modes SHALL require explicit authorization, redact credentials from output, and fail closed when required secure inputs are unavailable. Secretless source validation SHALL not retrieve protected Fabric deployment credentials.
+The capability SHALL provide a single setup entry point based on the parameterized reference bootstrap, packaging, deployment and verification workflow, with reviewable planning and coordinated application. It SHALL provide status, resume and recovery as needed without requiring users to run each internal setup step separately. Read-only planning and status SHALL not mutate repository or external state; writes SHALL require explicit authorization, redact credentials from output, and fail closed when required secure inputs are unavailable. Basic repository checks SHALL not retrieve protected Fabric deployment credentials and MAY reuse the existing pipeline flow rather than a separately generated pipeline. Fabric runtime verification requires an authorized identity and SHALL be recorded separately from source-check results.
 
 #### Scenario: Plan or status mode runs
 

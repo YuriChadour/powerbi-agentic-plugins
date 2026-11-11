@@ -15,8 +15,11 @@ lifecycle does not infer those values from a reference project.
 3. Review the pending Fabric Git changes and select only the intended managed
    definitions. Resolve any unrelated or unfinished changes before committing;
    record the user-provided Jira key independently of the shared branch name.
-   Apply the scope-aware branch guard and report remote policy conflicts rather
-   than bypassing them.
+   Before implementation, use the `fabric-cicd` skill's scope-first DevOps
+   handoff and mandatory guard with the configured DEV branch. A local pass
+   does not grant remote permissions or enforce path-level protection. Report
+   rejected commits or conflicting Git permissions and Azure DevOps policies;
+   do not bypass or automatically change them.
 4. Commit the reviewed definitions through the configured DEV Git integration.
    Verify the commit and its contents, account for remaining uncommitted
    workspace changes and deliberately select its exact commit SHA for release.

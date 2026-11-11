@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/fabric-cicd/manual-evidence.schema.json",
+  "title": "Fabric CI/CD recorded manual verification: structural shape",
+  "description": "A structural check only. It does not authenticate results, target or provenance.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "target_id", "artifact_sha256", "deployment_run", "reviewer", "recorded_at", "results"],
+  "properties": {
+    "version": {"const": 1},
+    "target_id": {"type": "string", "minLength": 1},
+    "artifact_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "deployment_run": {"type": "string", "minLength": 1},
+    "reviewer": {"type": "string", "minLength": 1},
+    "recorded_at": {"type": "string", "format": "date-time"},
+    "results": {
+      "type": "object",
+      "required": ["workspace", "lakehouse", "bindings", "schedules"],
+      "properties": {
+        "workspace": {"$ref": "#/$defs/result"},
+        "lakehouse": {"$ref": "#/$defs/result"},
+        "bindings": {"$ref": "#/$defs/result"},
+        "schedules": {"$ref": "#/$defs/result"}
+      },
+      "patternProperties": {"^item-[a-f0-9]{64}$": {"$ref": "#/$defs/result"}},
+      "additionalProperties": false
+    }
+  },
+  "$defs": {"result": {"enum": ["passed", "failed", "pending"]}}
+}

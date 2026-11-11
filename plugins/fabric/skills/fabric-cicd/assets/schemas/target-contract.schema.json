@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/fabric-cicd/target-contract.schema.json",
+  "title": "Fabric CI/CD target contract: structural shape",
+  "description": "Structural assistance only; the Python validator enforces cross-field, ID, dependency and scope rules.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "source", "target", "managed_items", "identities", "deployment", "verification", "evidence", "timeout_seconds"],
+  "properties": {
+    "version": {"const": 1},
+    "source": {
+      "type": "object", "additionalProperties": false,
+      "required": ["repository", "source_root", "branch", "revision"],
+      "properties": {
+        "repository": {"$ref": "#/$defs/nonempty"},
+        "source_root": {"$ref": "#/$defs/nonempty"},
+        "branch": {"$ref": "#/$defs/nonempty"},
+        "revision": {"type": "string", "pattern": "^[a-fA-F0-9]{40}$"}
+      }
+    },
+    "target": {
+      "type": "object", "additionalProperties": false,
+      "required": ["class", "lakehouse"],
+      "properties": {
+        "class": {"enum": ["rehearsal", "test", "prod"]},
+        "workspace_id": {"$ref": "#/$defs/nonempty"},
+        "workspace_name": {"$ref": "#/$defs/nonempty"},
+        "capacity_id": {"$ref": "#/$defs/nonempty"},
+        "lakehouse": {
+          "type": "object", "additionalProperties": false, "required": ["name"],
+          "properties": {"name": {"$ref": "#/$defs/nonempty"}, "id": {"$ref": "#/$defs/nonempty"}}
+        }
+      },
+      "oneOf": [
+        {"required": ["workspace_id"], "not": {"required": ["workspace_name"]}},
+        {"required": ["workspace_name", "capacity_id"], "not": {"required": ["workspace_id"]}}
+      ]
+    },
+    "managed_items": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["path", "type", "dependencies"],
+        "properties": {
+          "path": {"$ref": "#/$defs/nonempty"}, "type": {"$ref": "#/$defs/nonempty"},
+          "dependencies": {"type": "array", "items": {"$ref": "#/$defs/nonempty"}}
+        }
+      }
+    },
+    "identities": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false, "required": ["object_id", "role"],
+        "properties": {
+          "object_id": {"$ref": "#/$defs/nonempty"},
+          "role": {"enum": ["Admin", "Member", "Contributor", "Viewer"]},
+          "principal_type": {"enum": ["User", "ServicePrincipal", "Group", "ServicePrincipalProfile"]}
+        }
+      }
+    },
+    "connections": {"type": "array", "items": {"$ref": "#/$defs/nonempty"}},
+    "binding_mappings": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["kind", "item_type", "item_path", "source_id", "target_id"],
+        "properties": {
+          "kind": {"enum": ["workspace", "lakehouse", "connection"]},
+          "item_type": {"enum": ["Notebook", "DataPipeline"]},
+          "item_path": {"$ref": "#/$defs/nonempty"},
+          "source_id": {"$ref": "#/$defs/nonempty"},
+          "target_id": {"$ref": "#/$defs/nonempty"},
+          "expected_occurrences": {"type": "integer", "minimum": 1, "maximum": 1000}
+        }
+      }
+    },
+    "deployment": {
+      "type": "object", "additionalProperties": false,
+      "required": ["organization", "project", "pipeline", "environment", "identity_reference", "write_guard"],
+      "properties": {
+        "organization": {"$ref": "#/$defs/nonempty"}, "project": {"$ref": "#/$defs/nonempty"},
+        "pipeline": {"$ref": "#/$defs/nonempty"}, "environment": {"$ref": "#/$defs/nonempty"},
+        "identity_reference": {"$ref": "#/$defs/nonempty"}, "write_guard": {"$ref": "#/$defs/nonempty"},
+        "tenant_id": {"$ref": "#/$defs/nonempty"}, "client_id": {"$ref": "#/$defs/nonempty"},
+        "key_vault": {
+          "type": "object", "additionalProperties": false, "required": ["name", "secret_name"],
+          "properties": {"name": {"$ref": "#/$defs/nonempty"}, "secret_name": {"$ref": "#/$defs/nonempty"}}
+        }
+      },
+      "dependentRequired": {"tenant_id": ["client_id"], "client_id": ["tenant_id"]}
+    },
+    "verification": {
+      "type": "object", "additionalProperties": false, "required": ["runtime_selected"],
+      "properties": {"runtime_selected": {"type": "boolean"}}
+    },
+    "evidence": {
+      "type": "object", "additionalProperties": false, "required": ["location", "retention_days"],
+      "properties": {"location": {"$ref": "#/$defs/nonempty"}, "retention_days": {"type": "integer", "minimum": 1}}
+    },
+    "timeout_seconds": {"type": "integer", "minimum": 1}
+  },
+  "$defs": {"nonempty": {"type": "string", "minLength": 1}}
+}
