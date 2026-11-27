@@ -11,5 +11,5 @@
 
 ## 3. Handoff
 
-- [ ] 3.1 Commit the versioning changes and this change directory after user approval; verify with `git status` that only the listed files are staged
+- [x] 3.1 Commit the versioning changes and this change directory after user approval; verified: committed as badd721 on feature/FIN-2188-skill-plugin-versioning, with the staged set reviewed before commit
 - [ ] 3.2 Reinstall the `powerbi-agentic-plugins` plugins in each target the user uses (Copilot, Codex, Claude Code) so installed copies pick up the new versions; verify by re-running `scripts/list-skill-versions.ps1` and confirming no STALE rows for repository skills
