@@ -1,6 +1,8 @@
 ---
 name: fabric-capacity
 description: Diagnose Microsoft Fabric capacity utilization, throttling, carry-forward, and Capacity Metrics app issues. Use when a user asks why a capacity is busy, near its limit, throttled, or what is consuming CUs; route Warehouse and Lakehouse SQL endpoint CU-spike analysis to sqldw-cli.
+metadata:
+  version: 0.1.0
 ---
 
 # Fabric Capacity Diagnostics

@@ -2,6 +2,8 @@
 name: prep-powerbi-for-report-copilot
 description: |
    This skill should be used to optimize a Power BI report and semantic model so the Report Copilot pane can reliably answer common questions using existing visuals (preferred) and generate accurate visuals when querying the semantic model. Use when asked to "prep a report for Copilot", "improve Copilot answers", "build an Answer Pack", "create AI instructions for Power BI", "design an AI data schema", or "test Copilot behavior". Provides a step-by-step workflow, templates, and governance for Copilot readiness.
+metadata:
+  version: 0.1.0
 ---
 
 # Skill: Prep Power BI for Report Copilot Pane (Schema + Instructions + Answer Pack)

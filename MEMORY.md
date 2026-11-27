@@ -48,6 +48,16 @@ before handoff.
 - `MEMORY.md` contains only durable, vendor-neutral facts that a new harness
   can understand without conversation history. It never contains ticket
   status, active changes, branches, or next steps.
+- Skill versioning: every skill's `SKILL.md` carries `metadata.version`
+  (semver). Bump it whenever a skill is added or its content changes, so
+  installed copies can be told apart from the repository. In the same change,
+  bump the owning plugin's version in `plugins/<plugin>/.claude-plugin/plugin.json`
+  and in its entry in `.claude-plugin/marketplace.json`; the two must match
+  (vendored plugins such as `skill-creator` are exempt). Claude Code keys
+  installs by plugin version, so a skill change without a plugin bump may not
+  reach installed users. Verify with
+  `scripts/list-skill-versions.ps1`, which is read-only and compares the
+  repository with the Codex, Copilot, and Claude Code installs.
 
 ## Agent adapter conventions
 

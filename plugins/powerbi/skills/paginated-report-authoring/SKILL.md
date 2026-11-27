@@ -8,6 +8,8 @@ description: >
   InvalidDefinitionFormat, or paginated-report troubleshooting.
   Does not handle interactive PBIR/PBIP pages, visuals, themes, or bookmarks; use
   `powerbi-report-authoring` for those requests.
+metadata:
+  version: 0.1.0
 ---
 
 > Source attribution: adapted from Microsoft `skills-for-fabric` PR #65 at commit

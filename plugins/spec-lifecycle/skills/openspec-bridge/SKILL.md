@@ -1,6 +1,8 @@
 ---
 name: openspec-bridge
 description: Backfills a completed powerbi-architect-authored specs/<Name>.spec.md into OpenSpec's archive lifecycle, without changing where the spec lives or how it's authored. Use when the user wants to track, archive, or check the status of an existing single-file Power BI spec.
+metadata:
+  version: 0.1.0
 ---
 
 # OpenSpec Bridge for powerbi-architect Specs

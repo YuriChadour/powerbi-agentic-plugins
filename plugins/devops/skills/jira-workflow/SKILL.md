@@ -1,6 +1,8 @@
 ---
 name: jira-workflow
 description: 'Use when starting work in any area or finishing Jira ticket work: capture the user-provided ticket, resolve work area then work type, hand off branch routing, and manage available Jira updates. Use a manual fallback when Jira integration is unavailable.'
+metadata:
+  version: 0.1.0
 ---
 
 # Jira Workflow (MCP-driven)

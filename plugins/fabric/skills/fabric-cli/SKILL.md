@@ -2,6 +2,8 @@
 name: fabric-cli
 description: Use Microsoft Fabric CLI (fab) to manage workspaces, semantic models, reports, notebooks, lakehouses, and other Fabric resources via file-system metaphor and commands. Use when deploying Fabric items, running jobs, querying data, managing OneLake files, or automating Fabric operations. Invoke this skill automatically whenever a user mentions the Fabric CLI, fab, or Fabric.
 
+metadata:
+  version: 0.1.0
 ---
 
 # Microsoft Fabric CLI Operations

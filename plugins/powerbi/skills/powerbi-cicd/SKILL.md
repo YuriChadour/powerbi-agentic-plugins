@@ -1,6 +1,8 @@
 ---
 name: powerbi-cicd
 description: Run the reviewed Power BI CI/CD setup and release lifecycle for PBIP, PBIR, TMDL semantic models, and paginated RDL reports. Use for scripted plan/review/approve/apply setup, offline validation, immutable release promotion, deployment evidence, drift, HOTFIX, or rollback; never use for Fabric data-engineering CI/CD.
+metadata:
+  version: 0.1.0
 ---
 
 # Power BI CI/CD Workflow

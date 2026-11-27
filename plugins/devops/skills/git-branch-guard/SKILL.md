@@ -1,6 +1,8 @@
 ---
 name: git-branch-guard
 description: Validate the Git branch before implementation, including Fabric development; allow the configured DEV branch only for explicit exclusive Fabric data engineering and require Jira-keyed feature/bugfix branches otherwise.
+metadata:
+  version: 0.1.0
 ---
 
 # Git Branch Guard (Windows)
