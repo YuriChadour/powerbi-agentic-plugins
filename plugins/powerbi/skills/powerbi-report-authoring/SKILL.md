@@ -16,7 +16,7 @@ description: >-
   dependencies", "assess PBIP rename impact", "check report dependencies
   before removing a model entity".
 metadata:
-  version: 0.4.0
+  version: 0.4.1
 ---
 
 > **Update Check — explicit only**
@@ -197,10 +197,11 @@ or older, install from [nodejs.org](https://nodejs.org/) or via your package
 manager — Windows: `winget install OpenJS.NodeJS.LTS`; macOS: `brew install node`;
 Linux: distro package or [nodesource](https://github.com/nodesource/distributions).
 
-Two CLIs. Install both globally:
+Two CLIs. Install both globally (the team setup script does this for you; run
+it manually if you are not using that script):
 
 ```bash
-npm install -g @microsoft/powerbi-report-authoring-cli @microsoft/powerbi-desktop-bridge-cli
+npm install -g @microsoft/powerbi-report-authoring-cli@latest @microsoft/powerbi-desktop-bridge-cli@latest
 ```
 
 Confirm both are on `PATH`:

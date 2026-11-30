@@ -12,7 +12,8 @@
     targeted plugins already installed under $USERPROFILE\.copilot (both the
     installed-plugins cache and the extensions discovery folder), copies the
     current plugins, registers with GitHub Copilot CLI, integrates with VS Code,
-    configures MCP servers, and installs the Power BI Desktop Bridge CLI
+    configures MCP servers, and installs the Power BI Report Authoring CLI
+    (@microsoft/powerbi-report-authoring-cli) and the Power BI Desktop Bridge CLI
     (@microsoft/powerbi-desktop-bridge-cli) when the powerbi plugin is targeted.
     
     Backups are timestamped and stored under the selected target's backup folder.
@@ -1482,6 +1483,43 @@ function Install-DesktopBridgeCli {
     }
 }
 
+function Install-ReportAuthoringCli {
+    # Provisions the `powerbi-report-author` CLI that the powerbi-report-authoring skill depends on.
+    # Mirrors Install-DesktopBridgeCli. Non-fatal: failure here never blocks plugin installation.
+    param([bool]$Force)
+
+    $npmCmd = Get-Command npm -ErrorAction SilentlyContinue
+    if (-not $npmCmd) {
+        Write-Warning-Custom "npm not found - skipping powerbi-report-authoring-cli install. Install Node.js from https://nodejs.org, then run: npm install -g @microsoft/powerbi-report-authoring-cli"
+        return $false
+    }
+
+    $existing = Get-Command powerbi-report-author -ErrorAction SilentlyContinue
+    if ($existing) {
+        Write-Success "powerbi-report-author CLI already installed ✓ ($($existing.Source))"
+        return $true
+    }
+
+    Write-Header "Installing Power BI Report Authoring CLI"
+    Write-Info "Running: npm install -g @microsoft/powerbi-report-authoring-cli"
+    try {
+        npm install -g "@microsoft/powerbi-report-authoring-cli" 2>&1 | ForEach-Object { Write-Verbose "$_" }
+
+        $installed = Get-Command powerbi-report-author -ErrorAction SilentlyContinue
+        if ($installed) {
+            $version = & powerbi-report-author --version 2>&1
+            Write-Success "powerbi-report-author CLI installed ✓ ($version)"
+            return $true
+        }
+
+        Write-Warning-Custom "npm install completed but 'powerbi-report-author' was not found on PATH. You may need to restart your shell."
+        return $false
+    } catch {
+        Write-Warning-Custom "Failed to install powerbi-report-authoring-cli: $_. Install manually with: npm install -g @microsoft/powerbi-report-authoring-cli"
+        return $false
+    }
+}
+
 function Install-Uv {
     # Provisions `uv` (https://astral.sh/uv) so DAX testing skills' Python scripts are runnable
     # without a manual install step. Non-fatal: failure here never blocks plugin installation.
@@ -1776,6 +1814,7 @@ try {
     # (needed by the dax-test-framework skill's transport); both are non-fatal on failure.
     if ($targetPlugins -contains "powerbi") {
         if (@("Copilot", "All") -contains $Target) { Install-VSCodePythonExtension | Out-Null }
+        Install-ReportAuthoringCli -Force $Force | Out-Null
         Install-DesktopBridgeCli -Force $Force | Out-Null
         Install-AdomdClient -Force $Force | Out-Null
     }
