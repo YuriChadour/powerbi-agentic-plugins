@@ -62,7 +62,7 @@ The script will:
 - ✓ Register plugins with GitHub Copilot CLI (if installed)
 - ✓ Configure plugins for VS Code (if installed)
 - ✓ Set up MCP servers
-- ✓ Install the Power BI Desktop Bridge CLI (`@microsoft/powerbi-desktop-bridge-cli`) globally via npm, when the `powerbi` plugin is included
+- ✓ Install the Power BI Report Authoring CLI (`@microsoft/powerbi-report-authoring-cli`) and the Power BI Desktop Bridge CLI (`@microsoft/powerbi-desktop-bridge-cli`) globally via npm, when the `powerbi` plugin is included
 - ✓ Provision the ADOMD.NET client library (needed by `dax-test-framework`'s DAX test transport) into your user-profile NuGet package cache, when the `powerbi` plugin is included — no admin rights required
 - ✓ Validate the installation
 
