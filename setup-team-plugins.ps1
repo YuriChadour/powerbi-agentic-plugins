@@ -12,9 +12,9 @@
     targeted plugins already installed under $USERPROFILE\.copilot (both the
     installed-plugins cache and the extensions discovery folder), copies the
     current plugins, registers with GitHub Copilot CLI, integrates with VS Code,
-    configures MCP servers, and installs the Power BI Report Authoring CLI
-    (@microsoft/powerbi-report-authoring-cli) and the Power BI Desktop Bridge CLI
-    (@microsoft/powerbi-desktop-bridge-cli) when the powerbi plugin is targeted.
+    configures MCP servers, and installs or upgrades to the latest release the Power BI
+    Report Authoring CLI (@microsoft/powerbi-report-authoring-cli) and the Power BI Desktop
+    Bridge CLI (@microsoft/powerbi-desktop-bridge-cli) when the powerbi plugin is targeted.
     
     Backups are timestamped and stored under the selected target's backup folder.
     Artifacts older than seven days are removed before a new backup is created;
@@ -1448,76 +1448,77 @@ function Install-VSCodePythonExtension {
     }
 }
 
-function Install-DesktopBridgeCli {
-    param([bool]$Force)
+function Install-NpmGlobalCli {
+    # Ensures an npm-published CLI is installed globally at its latest release. Runs
+    # `npm install -g <package>@latest` on every call (a no-op when already current), so existing
+    # installs are upgraded too. Non-fatal: failure here never blocks plugin installation.
+    # Returns $true when the command is usable afterwards (even if an upgrade failed), else $false.
+    param(
+        [Parameter(Mandatory)][string]$Package,
+        [Parameter(Mandatory)][string]$Command,
+        [Parameter(Mandatory)][string]$DisplayName
+    )
+
+    $manual = "npm install -g $Package@latest"
 
     $npmCmd = Get-Command npm -ErrorAction SilentlyContinue
     if (-not $npmCmd) {
-        Write-Warning-Custom "npm not found - skipping powerbi-desktop-bridge-cli install. Install Node.js from https://nodejs.org, then run: npm install -g @microsoft/powerbi-desktop-bridge-cli"
+        Write-Warning-Custom "npm not found - skipping $Package install. Install Node.js from https://nodejs.org, then run: $manual"
         return $false
     }
 
-    $existing = Get-Command powerbi-desktop -ErrorAction SilentlyContinue
-    if ($existing) {
-        Write-Success "powerbi-desktop CLI already installed ✓ ($($existing.Source))"
-        return $true
+    $previousVersion = $null
+    if (Get-Command $Command -ErrorAction SilentlyContinue) {
+        $previousVersion = "$(& $Command --version 2>&1)".Trim()
     }
 
-    Write-Header "Installing Power BI Desktop Bridge CLI"
-    Write-Info "Running: npm install -g @microsoft/powerbi-desktop-bridge-cli"
+    Write-Header "Installing/upgrading $DisplayName"
+    Write-Info "Running: $manual"
+    $failure = $null
     try {
-        npm install -g "@microsoft/powerbi-desktop-bridge-cli" 2>&1 | ForEach-Object { Write-Verbose "$_" }
+        $global:LASTEXITCODE = 0
+        npm install -g "$Package@latest" 2>&1 | ForEach-Object { Write-Verbose "$_" }
+        if ($LASTEXITCODE -ne 0) { $failure = "npm exited with code $LASTEXITCODE" }
+    } catch {
+        $failure = "$_"
+    }
 
-        $installed = Get-Command powerbi-desktop -ErrorAction SilentlyContinue
-        if ($installed) {
-            $version = & powerbi-desktop --version 2>&1
-            Write-Success "powerbi-desktop CLI installed ✓ ($version)"
+    $resolved = Get-Command $Command -ErrorAction SilentlyContinue
+
+    if ($failure) {
+        if ($resolved) {
+            Write-Warning-Custom "Could not upgrade $Package ($failure). Installed version $previousVersion may be out of date. Update manually with: $manual"
             return $true
         }
-
-        Write-Warning-Custom "npm install completed but 'powerbi-desktop' was not found on PATH. You may need to restart your shell."
-        return $false
-    } catch {
-        Write-Warning-Custom "Failed to install powerbi-desktop-bridge-cli: $_. Install manually with: npm install -g @microsoft/powerbi-desktop-bridge-cli"
+        Write-Warning-Custom "Failed to install $Package ($failure). Install manually with: $manual"
         return $false
     }
+
+    if (-not $resolved) {
+        Write-Warning-Custom "npm install completed but '$Command' was not found on PATH. You may need to restart your shell."
+        return $false
+    }
+
+    $version = "$(& $Command --version 2>&1)".Trim()
+    if (-not $previousVersion) {
+        Write-Success "$Command CLI installed ✓ ($version)"
+    } elseif ($previousVersion -ne $version) {
+        Write-Success "$Command CLI upgraded ✓ ($previousVersion -> $version)"
+    } else {
+        Write-Success "$Command CLI already at latest ✓ ($version)"
+    }
+    return $true
+}
+
+function Install-DesktopBridgeCli {
+    param([bool]$Force)
+    return (Install-NpmGlobalCli -Package '@microsoft/powerbi-desktop-bridge-cli' -Command 'powerbi-desktop' -DisplayName 'Power BI Desktop Bridge CLI')
 }
 
 function Install-ReportAuthoringCli {
     # Provisions the `powerbi-report-author` CLI that the powerbi-report-authoring skill depends on.
-    # Mirrors Install-DesktopBridgeCli. Non-fatal: failure here never blocks plugin installation.
     param([bool]$Force)
-
-    $npmCmd = Get-Command npm -ErrorAction SilentlyContinue
-    if (-not $npmCmd) {
-        Write-Warning-Custom "npm not found - skipping powerbi-report-authoring-cli install. Install Node.js from https://nodejs.org, then run: npm install -g @microsoft/powerbi-report-authoring-cli"
-        return $false
-    }
-
-    $existing = Get-Command powerbi-report-author -ErrorAction SilentlyContinue
-    if ($existing) {
-        Write-Success "powerbi-report-author CLI already installed ✓ ($($existing.Source))"
-        return $true
-    }
-
-    Write-Header "Installing Power BI Report Authoring CLI"
-    Write-Info "Running: npm install -g @microsoft/powerbi-report-authoring-cli"
-    try {
-        npm install -g "@microsoft/powerbi-report-authoring-cli" 2>&1 | ForEach-Object { Write-Verbose "$_" }
-
-        $installed = Get-Command powerbi-report-author -ErrorAction SilentlyContinue
-        if ($installed) {
-            $version = & powerbi-report-author --version 2>&1
-            Write-Success "powerbi-report-author CLI installed ✓ ($version)"
-            return $true
-        }
-
-        Write-Warning-Custom "npm install completed but 'powerbi-report-author' was not found on PATH. You may need to restart your shell."
-        return $false
-    } catch {
-        Write-Warning-Custom "Failed to install powerbi-report-authoring-cli: $_. Install manually with: npm install -g @microsoft/powerbi-report-authoring-cli"
-        return $false
-    }
+    return (Install-NpmGlobalCli -Package '@microsoft/powerbi-report-authoring-cli' -Command 'powerbi-report-author' -DisplayName 'Power BI Report Authoring CLI')
 }
 
 function Install-Uv {
