@@ -1,6 +1,8 @@
 ---
 name: audit-tenant-settings
 description: Audit Microsoft Fabric and Power BI tenant settings against the bundled baseline, identify configuration drift and delegated overrides, and investigate referenced Entra security groups. Use when a user asks about Fabric administration, tenant settings, governance posture, or a tenant-settings audit.
+metadata:
+  version: 0.1.0
 ---
 
 # Audit Fabric Tenant Settings

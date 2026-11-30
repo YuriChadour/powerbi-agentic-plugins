@@ -1,6 +1,8 @@
 ---
 name: fabric-cicd
 description: Set up profile-driven Fabric data-engineering CI/CD through plan, review, approve and apply, with immutable artifacts and fixed-target protected deployments. Power BI CI/CD belongs to powerbi-cicd.
+metadata:
+  version: 0.1.0
 ---
 
 # Fabric data-engineering CI/CD setup

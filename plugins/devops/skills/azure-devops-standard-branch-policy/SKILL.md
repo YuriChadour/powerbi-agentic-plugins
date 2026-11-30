@@ -1,6 +1,8 @@
 ---
 name: azure-devops-standard-branch-policy
 description: Applies standard Azure DevOps branch policies to one or more branches for a repository after showing the plan and getting explicit user confirmation.
+metadata:
+  version: 0.1.0
 ---
 
 # Azure DevOps Standard Branch Policy (Windows)
