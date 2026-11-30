@@ -29,4 +29,4 @@
 
 ## 6. Jira
 
-- [ ] 6.1 Update FIN-2193 with the PR link and findings from 4.1
+- [x] 6.1 Update FIN-2193 with the PR link and findings from 4.1 (PR #53)
