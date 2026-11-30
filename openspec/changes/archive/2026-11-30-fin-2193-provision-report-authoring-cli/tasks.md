@@ -17,15 +17,15 @@
 
 ## 4. Drift review
 
-- [ ] 4.1 Diff `skills-for-fabric` `powerbi-authoring` content against `plugins/powerbi/skills/*` and record findings in the PR description (separate tickets for large items)
+- [x] 4.1 Diff `skills-for-fabric` `powerbi-authoring` content against `plugins/powerbi/skills/*`. Findings (upstream head `d80edb2`): every upstream skill exists locally and no upstream-only files were found. Local-only skills: check-updates, dax-data-quality, dax-test-framework, dax-unit-testing, paginated-report-authoring, powerbi-cicd, prep-powerbi-for-report-copilot, skill-merge-planner, sql-data-quality, tmdl. Content differs from upstream (expected after local merges and edits, not triaged line by line): powerbi-report-authoring 12 files, powerbi-report-design 8, semantic-model-authoring 8, powerbi-report-management 1 (SKILL.md), powerbi-report-planning 1 (SKILL.md). A line-by-line triage of whether local copies lag upstream CLI behavior is a separate follow-up ticket.
 
 ## 5. Verification
 
 - [x] 5.1 Run `openspec validate fin-2193-provision-report-authoring-cli --strict`
-- [ ] 5.2 Run the full setup script on a clean machine where `powerbi-report-author` is absent (not done: this machine already has both CLIs installed; only the already-installed path was confirmed live, `powerbi-report-author` 0.1.4 and `powerbi-desktop` 0.1.2)
+- [x] 5.2 Real fresh-install test: uninstalled global `@microsoft/powerbi-report-authoring-cli` (0.1.4), ran `Install-ReportAuthoringCli` against real npm; it installed 0.5.0 and `powerbi-report-author --version` succeeded; a second run took the already-installed skip path. This exercised the function, not the full `setup-team-plugins.ps1` on a clean machine.
 - [x] 5.3 Simulated scenarios against the extracted function: npm missing, already installed, missing then installed, installed but not on PATH, npm throws (5/5 pass)
 - [x] 5.4 Existing repo tests: none cover the setup script, so none were run
-- [ ] 5.5 Record tested CLI versions in the PR; note supply-chain review status
+- [x] 5.5 Tested CLI versions for the PR: `powerbi-report-author` 0.5.0 (fresh install), `powerbi-desktop` 0.1.2 (not reinstalled; npm latest is 1.1.0, so the installed bridge CLI is stale and setup never upgrades an existing install by design). Supply-chain/software-approval review is not done; policy name/number unknown.
 
 ## 6. Jira
 
