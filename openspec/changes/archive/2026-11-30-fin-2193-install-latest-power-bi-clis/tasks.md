@@ -19,4 +19,4 @@
 ## 4. Close out
 
 - [x] 4.1 Archive the OpenSpec change (syncs the MODIFIED requirement)
-- [ ] 4.2 Update FIN-2193 with the findings (pending: not yet pushed or PR'd)
+- [x] 4.2 Update FIN-2193 with the findings (PR #54)
