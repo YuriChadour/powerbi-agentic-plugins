@@ -31,4 +31,4 @@
 ## 6. Validation and handoff
 
 - [x] 6.1 Run `openspec validate fin-2180-ensure-skills-claude-compatible --strict`; verified when it reports valid
-- [ ] 6.2 Commit after user approval; push, PR to `DEV`, and Jira update each need separate approval
+- [x] 6.2 Commit after user approval; push, PR to `DEV`, and Jira update each need separate approval
