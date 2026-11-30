@@ -19,10 +19,10 @@ For setup, authentication, and deployment patterns, see **DEVELOPER_SETUP.md** a
 ## Harness-aware setup
 
 Before recommending or running `setup-team-plugins.ps1`, identify the requested harness.
-If the user does not name one, ask whether they want Codex, Copilot, or both. Use
-`-Target Codex`, `-Target Copilot`, or `-Target All` respectively; omitted `-Target`
+If the user does not name one, ask whether they want Codex, Copilot, Claude Code, or all. Use
+`-Target Codex`, `-Target Copilot`, `-Target Claude`, or `-Target All` respectively; omitted `-Target`
 defaults to `All`. Verify Codex through `%USERPROFILE%\.codex\skills` and `.codex\agents`,
-and verify Copilot with `copilot plugin list`. Do not present one target's verification
+verify Copilot with `copilot plugin list`, and verify Claude Code with `claude plugin list` and `scripts\test-claude-compatibility.ps1`. Do not present one target's verification
 command as verification for the other, and use `-Force` only for an installer-owned update.
 
 ## Primary Reference

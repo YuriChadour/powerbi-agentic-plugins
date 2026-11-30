@@ -28,6 +28,14 @@
     Install only the specified plugin instead of all plugins.
     Valid values: powerbi, fabric, devops, skill-creator, spec-lifecycle
      
+.PARAMETER Target
+    Which harness to install for: Codex, Copilot, Claude, or All (default).
+    Claude installs the selected plugins into Claude Code at user scope. Claude copies of the
+    agents and MCP definitions are generated (model pin and key names differ from the shared
+    Copilot/Codex files); the shared files are not modified. Requires the 'claude' CLI.
+    Set CLAUDE_CONFIG_DIR to install somewhere other than $USERPROFILE\.claude.
+    All fails when fewer than three target results are produced.
+
 .PARAMETER SkipCopilotCLI
     Skip GitHub Copilot CLI registration and verification.
     Use this for VS Code-only installs or when Copilot CLI is not installed.
@@ -52,7 +60,10 @@
 
 .EXAMPLE
     .\setup-team-plugins.ps1 -PluginName powerbi
-    
+
+.EXAMPLE
+    .\setup-team-plugins.ps1 -Target Claude -Force
+
 .NOTES
     Requires PowerShell 5.1 or later (Windows PowerShell 5.1 or PowerShell 7+)
     Requires Git installed and in PATH
@@ -64,14 +75,15 @@ param(
     [string]$RepositoryPath,
     [ValidateSet("powerbi", "fabric", "devops", "skill-creator", "spec-lifecycle")]
     [string]$PluginName,
-    [ValidateSet("Codex", "Copilot", "All")]
+    [ValidateSet("Codex", "Copilot", "Claude", "All")]
     [string]$Target = "All",
     [switch]$SkipCopilotCLI,
     [switch]$SkipVSCode,
     [switch]$Force,
     [switch]$AllowGitMetadataWrites,
     [scriptblock]$McpLauncher,
-    [scriptblock]$McpProvisioner
+    [scriptblock]$McpProvisioner,
+    [scriptblock]$ClaudeCli
 )
 
 # Enable strict error handling
@@ -938,6 +950,115 @@ function Test-CopilotProfileMcpConflicts {
     return @($findings)
 }
 
+#region Claude Code target
+
+$Script:ClaudeMarketplaceName = 'powerbi-agentic-plugins-claude'
+
+function Get-ClaudeConfigRoot {
+    if ($env:CLAUDE_CONFIG_DIR) { return $env:CLAUDE_CONFIG_DIR }
+    return (Join-Path $env:USERPROFILE '.claude')
+}
+
+function Test-ClaudePrerequisites {
+    # A caller-supplied -ClaudeCli stub (tests) replaces the real CLI.
+    if ($ClaudeCli) { return }
+    if (-not (Get-Command claude -ErrorAction SilentlyContinue)) {
+        throw "Claude Code CLI ('claude') was not found on PATH. Install Claude Code, then rerun with -Target Claude."
+    }
+}
+
+function Invoke-ClaudeCli {
+    param([Parameter(Mandatory)][string[]]$Arguments)
+    if ($ClaudeCli) { return (& $ClaudeCli $Arguments) }
+    $previous = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $output = (& claude @Arguments 2>&1 | Out-String)
+        return [PSCustomObject]@{ ExitCode = $LASTEXITCODE; Output = $output }
+    } finally {
+        $ErrorActionPreference = $previous
+    }
+}
+
+function Test-ClaudeDuplicateInstalls {
+    param([string[]]$Plugins)
+    # Warn when a selected plugin is also installed from another marketplace (for example the repo
+    # added directly): that copy carries the shared Copilot agent files and would duplicate agents.
+    try {
+        $list = Invoke-ClaudeCli -Arguments @('plugin', 'list', '--json')
+        if ($list.ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($list.Output)) { return }
+        foreach ($entry in @($list.Output | ConvertFrom-Json)) {
+            $id = [string]$entry.id
+            foreach ($plugin in $Plugins) {
+                if ($id.StartsWith("$plugin@") -and $id -ne "$plugin@$Script:ClaudeMarketplaceName") {
+                    Write-Warning-Custom "Claude Code already has '$id'. It uses the shared agent files (Copilot model values) and will duplicate agents from this install. Consider: claude plugin uninstall $id"
+                }
+            }
+        }
+    } catch {
+        Write-Verbose "Could not inspect existing Claude plugins: $_"
+    }
+}
+
+function Install-ClaudeProjection {
+    param([string]$RepositoryPath, [string[]]$Plugins, [bool]$Force)
+
+    Test-ClaudePrerequisites
+    $configRoot = Get-ClaudeConfigRoot
+    $marketplaceRoot = Join-Path $configRoot 'powerbi-agentic-plugins\marketplace'
+    $manifestPath = Join-Path $configRoot 'powerbi-agentic-plugins.manifest.json'
+    $hasOwnedState = Test-Path $manifestPath
+    if ($hasOwnedState -and -not $Force) { throw "Claude installation already exists at $configRoot. Re-run with -Force to update it." }
+
+    Remove-OldInstallerBackups -BackupRoot (Join-Path $configRoot 'backups') | Out-Null
+    $backupPath = $null
+    if ($hasOwnedState) {
+        $backupPath = Join-Path (Join-Path $configRoot 'backups') (Get-Date -Format 'yyyyMMdd-HHmmss')
+        New-Item -ItemType Directory -Path $backupPath -Force | Out-Null
+        Copy-Item $manifestPath $backupPath -Force
+        if (Test-Path $marketplaceRoot) { Copy-Item $marketplaceRoot (Join-Path $backupPath 'marketplace') -Recurse -Force }
+        Write-Success "Claude backup created: $backupPath"
+    }
+
+    # Claude copies of agents and MCP definitions are generated in an installer-owned marketplace
+    # folder; the repository's shared files are only read.
+    $mcpProjector = { param($Name, $Definition) (Get-McpHostDefinition -Name $Name -Definition $Definition).Value }
+    $projection = New-ClaudeProjection -RepositoryPath $RepositoryPath -Plugins $Plugins -Destination $marketplaceRoot -MarketplaceName $Script:ClaudeMarketplaceName -McpProjector $mcpProjector
+
+    $manifest = [ordered]@{
+        schema = 1; owner = "powerbi-agentic-plugins"; source = $RepositoryPath
+        installed_at = (Get-Date).ToUniversalTime().ToString("o"); marketplace = $Script:ClaudeMarketplaceName
+        marketplace_root = $marketplaceRoot; plugins = @($projection.Plugins); agents = @($projection.Agents); mcp = @($projection.Mcp)
+        policy = "Only this manifest and the generated marketplace folder are installer-owned. Credentials are never written."
+    }
+    $manifest | ConvertTo-Json -Depth 10 | Set-Content $manifestPath -Encoding UTF8
+
+    Test-ClaudeDuplicateInstalls -Plugins $Plugins
+    $registered = $false
+    if ($hasOwnedState) {
+        # Update in place. `marketplace remove` would uninstall the plugins and delete their saved data,
+        # so plugins are uninstalled with --keep-data and reinstalled from the refreshed marketplace.
+        foreach ($plugin in @($projection.Plugins)) {
+            Invoke-ClaudeCli -Arguments @('plugin', 'uninstall', "$plugin@$Script:ClaudeMarketplaceName", '--keep-data') | Out-Null
+        }
+        $update = Invoke-ClaudeCli -Arguments @('plugin', 'marketplace', 'update', $Script:ClaudeMarketplaceName)
+        $registered = ($update.ExitCode -eq 0)
+    }
+    if (-not $registered) {
+        $add = Invoke-ClaudeCli -Arguments @('plugin', 'marketplace', 'add', $marketplaceRoot, '--scope', 'user')
+        if ($add.ExitCode -ne 0) { throw "claude plugin marketplace add failed (exit $($add.ExitCode)): $($add.Output)" }
+    }
+    foreach ($plugin in @($projection.Plugins)) {
+        $install = Invoke-ClaudeCli -Arguments @('plugin', 'install', "$plugin@$Script:ClaudeMarketplaceName", '--scope', 'user')
+        if ($install.ExitCode -ne 0) { throw "claude plugin install $plugin failed (exit $($install.ExitCode)): $($install.Output)" }
+        Write-Success "Claude plugin installed: $plugin@$Script:ClaudeMarketplaceName"
+    }
+    Write-Success "Claude projection installed: $marketplaceRoot ($(@($projection.Agents).Count) agents, $(@($projection.Mcp).Count) MCP servers)"
+    return [PSCustomObject]@{ Root = $marketplaceRoot; Backup = $backupPath; Manifest = $manifest }
+}
+
+#endregion
+
 function Backup-ExistingPlugins {
     param(
         [string]$InstallRoot,
@@ -1748,7 +1869,7 @@ try {
 ║         Power BI Agentic Plugins — Team Setup Script                      ║
 ║                                                                            ║
 ║  This script installs all plugins, or a single selected plugin, to your    ║
-║  user profile for use with GitHub Copilot CLI and/or VS Code.             ║
+║  user profile for use with Codex, GitHub Copilot, and/or Claude Code.     ║
 ╚════════════════════════════════════════════════════════════════════════════╝
 " -ForegroundColor $ColorInfo
     
@@ -1809,6 +1930,18 @@ try {
             if ($Target -eq "Copilot") { exit 1 }
         }
     }
+    if (@("Claude", "All") -contains $Target) {
+        try {
+            . (Join-Path $repoPath 'scripts\claude-projection.ps1')
+            $claude = Install-ClaudeProjection -RepositoryPath $repoPath -Plugins $targetPlugins -Force $Force
+            Test-McpReadiness -Harness 'Claude' -Definitions $mcpDefinitions -Launcher $McpLauncher | Out-Null
+            $targetResults += [PSCustomObject]@{ Target="Claude"; Status="Ready"; Path=$claude.Root; Plugins=($targetPlugins -join ', '); Skills='projected'; Agents=(@($claude.Manifest.agents).Count); MCP=(@($claude.Manifest.mcp) -join ', '); Backup=$claude.Backup }
+        } catch {
+            Write-Error-Custom "Claude failed: $_"
+            Write-Info "Recovery: restore the latest backup under $(Join-Path (Get-ClaudeConfigRoot) 'backups')"
+            if ($Target -eq "Claude") { exit 1 }
+        }
+    }
 
     # Install Power BI Desktop Bridge CLI (needed for the powerbi-report-authoring skill's
     # Desktop reload/screenshot verification loop) and provision the ADOMD.NET client library
@@ -1825,8 +1958,8 @@ try {
         Write-Info "$($result.Target): plugins=$($result.Plugins); skills=$($result.Skills); agents=$($result.Agents); MCP=$($result.MCP)"
         if ($result.Backup) { Write-Info "$($result.Target) backup: $($result.Backup)" }
     }
-    Write-Info "Restart the selected harness(es) to discover the projection. Verify Codex with scripts\validate-codex-projection.ps1 or Copilot with copilot plugin list."
-    if ($Target -eq "All" -and $targetResults.Count -lt 2) { exit 1 }
+    Write-Info "Restart the selected harness(es) to discover the projection. Verify Codex with scripts\validate-codex-projection.ps1, Copilot with copilot plugin list, or Claude with claude plugin list."
+    if ($Target -eq "All" -and $targetResults.Count -lt 3) { exit 1 }
     Write-Success "Setup complete for $Target. Restart the selected harness(es) to discover the projection."
     exit 0
 } catch {
