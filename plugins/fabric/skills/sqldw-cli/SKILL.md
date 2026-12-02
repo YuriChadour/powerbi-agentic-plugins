@@ -1,6 +1,8 @@
 ---
 name: sqldw-cli
 description: "Manage Fabric Warehouse, Lakehouse SQL analytics endpoints, and Mirrored Databases: DDL/DML, COPY INTO, read-only T-SQL, Query Insights diagnostics, Capacity Metrics CU-spike correlation, custom SQL pool guidance, and Lakehouse health. Fabric SQL database (OLTP) belongs to sqldb-cli. Triggers: query warehouse, create warehouse table, failed or canceled query, CU spike, Capacity Metrics app, custom SQL pool, Lakehouse table health."
+metadata:
+  version: 0.1.0
 ---
 
 > **Telemetry — MANDATORY.** Every `api.fabric.microsoft.com` call must carry
@@ -41,6 +43,16 @@ Read `references/operations.md` first for any operations request, then open the 
 | Lakehouse Delta file health and tables needing maintenance | [references/operations/lakehouse-health.md](references/operations/lakehouse-health.md) |
 | Capacity Metrics CU spike, costly item, SQL query/user correlation | [references/operations/capacity-metrics-correlation.md](references/operations/capacity-metrics-correlation.md) — start at section 1 |
 | custom SQL pool recommendation for an already identified SQL endpoint | [references/operations/capacity-metrics-correlation.md](references/operations/capacity-metrics-correlation.md) — skip FabricIQ and start at section 6 |
+
+## Complementary Warehouse CLI workflow
+
+For Fabric CLI Warehouse lifecycle inspection, browsing, or a bounded,
+read-only DuckDB query over Warehouse Delta files, read
+[references/warehouse-cli.md](references/warehouse-cli.md). This is not a
+fourth SQL mode: T-SQL authoring, data reads, and diagnostics continue to use
+the mode selection above and SQL Endpoint MCP whenever available. The reference
+also labels Warehouse deletion as destructive and requires explicit user
+confirmation before execution.
 
 ### Mode boundary rule
 

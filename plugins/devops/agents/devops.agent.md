@@ -10,7 +10,7 @@ workflow, and Azure DevOps policy workflows on Windows.
 
 ## Primary responsibilities
 - When asked to install plugins without a named harness, ask whether the user wants Codex,
-  Copilot, or both before running setup. Use `setup-team-plugins.ps1 -Target Codex|Copilot|All`.
+  Copilot, Claude Code, or all before running setup. Use `setup-team-plugins.ps1 -Target Codex|Copilot|Claude|All`.
 - Validate the branch before implementation using scope-first Jira intake.
 - Use the `jira-workflow` skill to fetch/assign/transition Jira tickets (or
   fall back to a manual prompt) and to post commit comments.

@@ -500,12 +500,13 @@ Why/why not? [...]
 **Fork:** https://github.com/YuriChadour/powerbi-agentic-plugins
 # Harness targets
 
-The setup entry point supports Codex and Copilot independently. An omitted target means `All`:
+The setup entry point supports Codex, Copilot, and Claude Code independently. An omitted target means `All`:
 
 ```powershell
 .\setup-team-plugins.ps1 -Target Codex
 .\setup-team-plugins.ps1 -Target Copilot
+.\setup-team-plugins.ps1 -Target Claude
 .\setup-team-plugins.ps1 -Target All -Force
 ```
 
-Codex owns only its projection under `%USERPROFILE%\.codex` and its managed entries in `config.toml`; Copilot owns only `.copilot`. Same-name MCP entries that are not marked as installer-owned are reported as conflicts and are never overwritten; remove or rename the user-owned entry before retrying. Backups are timestamped below the selected target, and artifacts older than seven days are pruned. To recover, restore the latest target backup and rerun with the corresponding `-Target`.
+Codex owns only its projection under `%USERPROFILE%\.codex` and its managed entries in `config.toml`; Copilot owns only `.copilot`; Claude owns only its generated marketplace folder and manifest under `%USERPROFILE%\.claude` (or `%CLAUDE_CONFIG_DIR%`) plus the plugins it installs from it. `-Target All` fails if fewer than three target results are produced (for example, when the `claude` CLI is missing). Same-name MCP entries that are not marked as installer-owned are reported as conflicts and are never overwritten; remove or rename the user-owned entry before retrying. Backups are timestamped below the selected target, and artifacts older than seven days are pruned. To recover, restore the latest target backup and rerun with the corresponding `-Target`.

@@ -110,3 +110,12 @@ single backslashes in `command` and `args` paths.
 and receive ownership markers; unrelated user-owned collisions remain blocked.
 Windows command and argument paths are escaped for TOML. The real Codex force
 setup completed and MCP `initialize` passed.
+
+### Claude Code target
+
+**Symptom:** `setup-team-plugins.ps1 -Target Claude` fails, or Claude Code reports an MCP server dropped at load.
+
+- `Claude Code CLI ('claude') was not found on PATH`: install Claude Code, then rerun. Under `-Target All` the run reports failure, but Codex and Copilot still complete.
+- `Claude installation already exists`: rerun with `-Force`; the previous manifest and generated marketplace are backed up under `.claude\backups`.
+- A plugin is also installed from another marketplace (for example the repo added directly): that copy uses the shared agent files and duplicates agents. Remove it with `claude plugin uninstall <plugin>@<marketplace>`.
+- Run `scripts\test-claude-compatibility.ps1 -Live` to see per-plugin PASS/FAIL, and `claude plugin validate <plugin folder>` for the loader's own errors. Use `CLAUDE_CONFIG_DIR` to test in a disposable profile.

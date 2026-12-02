@@ -1,0 +1,5 @@
+{
+  "name": "spec-lifecycle",
+  "version": "0.1.1",
+  "description": "Optional OpenSpec bridge for powerbi-architect specs — adds change-tracking, status, and archive history on top of specs/<Name>.spec.md without altering how those specs are authored."
+}

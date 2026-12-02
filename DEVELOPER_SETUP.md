@@ -2,7 +2,7 @@
 
 ## Harness selection
 
-`setup-team-plugins.ps1` defaults to `-Target All`. Use `-Target Codex` for `%USERPROFILE%\.codex` only or `-Target Copilot` for the existing `.copilot` workflow. Use `-PluginName` for one of `powerbi`, `fabric`, `devops`, `skill-creator`, or `spec-lifecycle`; use `-Force` for an installer-owned update. Add `-AllowGitMetadataWrites` only for trusted repositories when agents need Git metadata operations; this backs up and updates the user-scoped `.codex\config.toml` without adding it to the repository. Codex MCP entries are written to `.codex\config.toml` from the plugin `.mcp.json` files, while Copilot configuration remains isolated. Backups are retained under each target's own backup directory, and artifacts older than seven days are pruned.
+`setup-team-plugins.ps1` defaults to `-Target All`. Use `-Target Codex` for `%USERPROFILE%\.codex` only or `-Target Copilot` for the existing `.copilot` workflow, or `-Target Claude` for Claude Code (needs the `claude` CLI; installs from a generated user-scope marketplace under `%USERPROFILE%\.claude\powerbi-agentic-plugins`, or `%CLAUDE_CONFIG_DIR%` when set). `-Target All` covers all three. Use `-PluginName` for one of `powerbi`, `fabric`, `devops`, `skill-creator`, or `spec-lifecycle`; use `-Force` for an installer-owned update. Add `-AllowGitMetadataWrites` only for trusted repositories when agents need Git metadata operations; this backs up and updates the user-scoped `.codex\config.toml` without adding it to the repository. Codex MCP entries are written to `.codex\config.toml` from the plugin `.mcp.json` files, while Copilot configuration remains isolated. Backups are retained under each target's own backup directory, and artifacts older than seven days are pruned.
 
 MCP registration and package provisioning are separate setup responsibilities. Registration writes the harness configuration; provisioning checks that Node.js and the required package can be resolved; readiness then performs a bounded MCP `initialize` exchange. Setup does not report a local MCP as ready when launch or initialization fails.
 
@@ -62,7 +62,7 @@ The script will:
 - ✓ Register plugins with GitHub Copilot CLI (if installed)
 - ✓ Configure plugins for VS Code (if installed)
 - ✓ Set up MCP servers
-- ✓ Install the Power BI Desktop Bridge CLI (`@microsoft/powerbi-desktop-bridge-cli`) globally via npm, when the `powerbi` plugin is included
+- ✓ Install or upgrade to the latest release the Power BI Report Authoring CLI (`@microsoft/powerbi-report-authoring-cli`) and the Power BI Desktop Bridge CLI (`@microsoft/powerbi-desktop-bridge-cli`) globally via npm (`@latest`, re-checked on every run), when the `powerbi` plugin is included
 - ✓ Provision the ADOMD.NET client library (needed by `dax-test-framework`'s DAX test transport) into your user-profile NuGet package cache, when the `powerbi` plugin is included — no admin rights required
 - ✓ Validate the installation
 

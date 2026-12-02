@@ -86,6 +86,7 @@ copilot
 - [ ] All plugins install to `$env:USERPROFILE\.copilot\extensions\`
 - [ ] Copilot CLI or VS Code recognizes the changes
 - [ ] Agents and skills load without errors
+- [ ] `scripts\test-claude-compatibility.ps1` reports no FAIL (add `-Live` to run `claude plugin validate`)
 - [ ] Your specific change works as expected
 
 ### 5. Commit Your Changes

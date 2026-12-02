@@ -4,18 +4,19 @@ Plugins that turn GitHub Copilot into a specialist for Power BI and Microsoft Fa
 
 ## 📦 Plugins
 
-### Team setup (Codex, Copilot, or both)
+### Team setup (Codex, Copilot, Claude Code, or all)
 
-Run the unified installer from a checkout. With no target specified it installs both harnesses:
+Run the unified installer from a checkout. With no target specified it installs all three harnesses (Codex, Copilot, and Claude Code):
 
 ```powershell
 .\setup-team-plugins.ps1
 .\setup-team-plugins.ps1 -Target Codex
 .\setup-team-plugins.ps1 -Target Copilot -PluginName powerbi
+.\setup-team-plugins.ps1 -Target Claude
 .\setup-team-plugins.ps1 -Target Codex -AllowGitMetadataWrites
 ```
 
-Codex skills are projected to `$env:USERPROFILE\.codex\skills`, and checked-in Codex `.toml` adapters for top-level agent Markdown files are projected under `.codex\agents` (the source agent Markdown remains in the repository for Copilot/Claude). Source MCP definitions are registered in `.codex\config.toml`. Copilot remains under `.copilot`; the two targets do not share configuration. Use `-Force` to update installer-owned files; backups are timestamped under the selected target's directory and artifacts older than seven days are pruned. A same-named user-owned Codex MCP entry is preserved and setup stops with remediation instead of overwriting it. Restart Codex after installation. Custom agents are spawnable subagents, not replacements for the primary persona; ask Codex to spawn `powerbi-architect` or `powerbi-developer` by name, then use `/agent` to inspect or switch to the resulting thread.
+Codex skills are projected to `$env:USERPROFILE\.codex\skills`, and checked-in Codex `.toml` adapters for top-level agent Markdown files are projected under `.codex\agents` (the source agent Markdown remains in the repository for Copilot/Claude). Source MCP definitions are registered in `.codex\config.toml`. Copilot remains under `.copilot`; the two targets do not share configuration. Use `-Force` to update installer-owned files; backups are timestamped under the selected target's directory and artifacts older than seven days are pruned. A same-named user-owned Codex MCP entry is preserved and setup stops with remediation instead of overwriting it. Restart Codex after installation. Claude Code (`-Target Claude`) needs the `claude` CLI: the installer generates Claude copies of the agents and MCP definitions under `%USERPROFILE%\.claude\powerbi-agentic-plugins\marketplace` (or `%CLAUDE_CONFIG_DIR%`), registers that folder as the user-scope marketplace `powerbi-agentic-plugins-claude`, and installs the selected plugins from it; the shared agent, `.toml`, and `.mcp.json` files are not modified. Agents in `powerbi` and `fabric` are pinned to `claude-haiku-5-5`; the `devops` agent uses `inherit` (change the pin in `scripts\claude-projection.ps1`). Verify with `claude plugin list` and `scripts\test-claude-compatibility.ps1`. Custom agents are spawnable subagents, not replacements for the primary persona; ask Codex to spawn `powerbi-architect` or `powerbi-developer` by name, then use `/agent` to inspect or switch to the resulting thread.
 
 `-AllowGitMetadataWrites` is opt-in for trusted repositories. It backs up and updates the user-scoped Codex config so agents can perform Git metadata operations; it does not add the user config to this repository.
 
@@ -265,11 +266,17 @@ Prompt:
 
 ## Acknowledgments
 
-The `fabric` plugin includes the `fabric-cli` skill by [Kurt Buhler](https://github.com/data-goblin), originally from [fabric-cli-plugin](https://github.com/data-goblin/fabric-cli-plugin).
+The `fabric` plugin includes the original `fabric-cli` skill by [Kurt Buhler](https://github.com/data-goblin), from [fabric-cli-plugin](https://github.com/data-goblin/fabric-cli-plugin).
+
+The expanded Fabric CLI guidance, capacity diagnostics, tenant-settings audit resources, and supporting scripts were adapted from [Yuri Chadour's power-bi-agentic-development repository](https://github.com/YuriChadour/power-bi-agentic-development). The source history attributes the relevant Fabric CLI and administration work to Kurt Buhler; this repository includes local modifications for supported harnesses, consent boundaries, and uv execution.
+
+## License
+
+This repository is licensed under the [GNU General Public License v3.0](LICENSE). Included components may retain additional permissive notices, such as the MIT notice in `plugins/fabric/skills/fabric-cli/LICENSE`; those notices remain preserved.
 
 ## No Warranty / Limitation of Liability
 
-This software is provided "as is" without warranties or conditions of any kind, either express or implied. Microsoft shall not be liable for any damages arising from use, misuse, or misconfiguration of this software.
+This software is provided without warranty as described in Sections 15 and 16 of the GPL-3.0 license.
 
 ## Code of Conduct
 

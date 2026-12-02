@@ -12,7 +12,7 @@
             "name": "powerbi",
             "description": "Skills and tools for agentic Power BI development including Semantic Modeling, TMDL, PBIR, Best Practices.",
             "source": "./plugins/powerbi",
-            "version": "0.5.0",
+            "version": "0.5.3",
             "keywords": [
                 "power-bi",
                 "tmdl",
@@ -25,7 +25,7 @@
             "name": "fabric",
             "description": "Skills and tools for agentic Fabric development including ability to create, read, update, and delete Fabric resources such as workspaces, dataflows, and datasets. And explore OneLake data sources.",
             "source": "./plugins/fabric",
-            "version": "0.2.0",            
+            "version": "0.2.1",
             "keywords": [
                 "fabric",
                 "crud",
@@ -36,7 +36,7 @@
             "name": "devops",
             "description": "Skills and agent instructions for branch hygiene and Azure DevOps policy workflows.",
             "source": "./plugins/devops",
-            "version": "0.2.0",
+            "version": "0.2.2",
             "keywords": [
                 "devops",
                 "azure-devops",
@@ -60,7 +60,7 @@
             "name": "spec-lifecycle",
             "description": "Optional OpenSpec bridge for powerbi-architect specs — adds change-tracking, status, and archive history on top of specs/<Name>.spec.md without altering how those specs are authored.",
             "source": "./plugins/spec-lifecycle",
-            "version": "0.1.0",
+            "version": "0.1.1",
             "keywords": [
                 "openspec",
                 "spec-tracking",

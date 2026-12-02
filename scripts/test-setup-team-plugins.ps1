@@ -6,10 +6,14 @@ $repo = Split-Path $PSScriptRoot -Parent
 $setup = Join-Path $repo 'setup-team-plugins.ps1'
 if (-not (Test-Path $setup)) { throw 'setup-team-plugins.ps1 is missing.' }
 $source = Get-Content $setup -Raw
-foreach ($required in @('-Target', 'Codex', 'Copilot', 'All', '-Force', 'powerbi-agentic-plugins.manifest.json', 'config.toml')) {
+foreach ($required in @('-Target', 'Codex', 'Copilot', 'Claude', 'All', '-Force', 'powerbi-agentic-plugins.manifest.json', 'config.toml')) {
     if ($source -notmatch [regex]::Escape($required)) { throw "Installer contract is missing: $required" }
 }
 if ($source -notmatch '\$Target\s*=\s*"All"') { throw 'Target default is not All.' }
+if ($source -notmatch '\[ValidateSet\("Codex", "Copilot", "Claude", "All"\)\]') { throw 'Claude is missing from the -Target ValidateSet.' }
+if ($source -notmatch 'targetResults\.Count -lt 3') { throw 'All must require three target results.' }
+if ($source -notmatch 'Install-ClaudeProjection') { throw 'Claude install is missing.' }
+if (-not (Test-Path (Join-Path $repo 'scripts\claude-projection.ps1'))) { throw 'Claude projection helpers are missing.' }
 if ($source -notmatch 'Test-CopilotDestinations') { throw 'Copilot collision preflight is missing.' }
 if ($source -notmatch 'Test-CodexCapabilities') { throw 'Codex capability checks are missing.' }
 if ($source -notmatch 'Remove-OldInstallerBackups') { throw 'Installer backup retention cleanup is missing.' }
@@ -40,8 +44,10 @@ function Invoke-IsolatedSetup {
         [hashtable]$Arguments
     )
     $oldProfile = $env:USERPROFILE
+    $oldClaudeConfig = $env:CLAUDE_CONFIG_DIR
     try {
         $env:USERPROFILE = $Profile
+        $env:CLAUDE_CONFIG_DIR = $null   # keep the Claude target inside the disposable profile
         & $setup @Arguments
         return $LASTEXITCODE
     } catch {
@@ -51,6 +57,7 @@ function Invoke-IsolatedSetup {
         return 1
     } finally {
         $env:USERPROFILE = $oldProfile
+        $env:CLAUDE_CONFIG_DIR = $oldClaudeConfig
     }
 }
 
@@ -88,6 +95,19 @@ $failedInitializeMcpLauncher = {
         id = $Request.id
         error = [PSCustomObject]@{ message = 'fake initialize failure' }
     }
+}
+
+# Stub for the claude CLI: records each call to $env:CLAUDE_STUB_LOG and succeeds.
+# Never runs the real CLI, so these tests cannot touch a real Claude Code profile.
+$fakeClaudeCli = {
+    param($CliArguments)
+    if ($env:CLAUDE_STUB_LOG) { Add-Content -LiteralPath $env:CLAUDE_STUB_LOG -Value ($CliArguments -join ' ') }
+    [PSCustomObject]@{ ExitCode = 0; Output = '' }
+}
+$failingClaudeCli = {
+    param($CliArguments)
+    if (($CliArguments -join ' ') -like 'plugin install*') { return [PSCustomObject]@{ ExitCode = 1; Output = 'fake install failure' } }
+    [PSCustomObject]@{ ExitCode = 0; Output = '' }
 }
 
 $fakeMcpProvisioner = {
@@ -150,10 +170,10 @@ try {
 
     # Omitted Target defaults to All; explicit All with -Force exercises the update path.
     $allProfile = New-TestProfile; $profiles += $allProfile
-    $code = Invoke-IsolatedSetup -Profile $allProfile -Arguments @{ RepositoryPath=$repo; PluginName='fabric'; SkipCopilotCLI=$true; SkipVSCode=$true; McpLauncher=$fakeMcpLauncher }
+    $code = Invoke-IsolatedSetup -Profile $allProfile -Arguments @{ RepositoryPath=$repo; PluginName='fabric'; SkipCopilotCLI=$true; SkipVSCode=$true; McpLauncher=$fakeMcpLauncher; ClaudeCli=$fakeClaudeCli }
     if ($code -ne 0) { throw 'Default All install failed.' }
     & (Join-Path $repo 'scripts\validate-codex-projection.ps1') -RepositoryPath $repo -ProjectionRoot (Join-Path $allProfile '.codex')
-    $code = Invoke-IsolatedSetup -Profile $allProfile -Arguments @{ RepositoryPath=$repo; Target='All'; PluginName='fabric'; Force=$true; SkipCopilotCLI=$true; SkipVSCode=$true; McpLauncher=$fakeMcpLauncher }
+    $code = Invoke-IsolatedSetup -Profile $allProfile -Arguments @{ RepositoryPath=$repo; Target='All'; PluginName='fabric'; Force=$true; SkipCopilotCLI=$true; SkipVSCode=$true; McpLauncher=$fakeMcpLauncher; ClaudeCli=$fakeClaudeCli }
     if ($code -ne 0) { throw 'Explicit All force update failed.' }
     if (-not (Get-ChildItem (Join-Path $allProfile '.codex\backups') -Directory -ErrorAction SilentlyContinue)) { throw 'Force update did not create a Codex backup.' }
     Write-Output 'Default and explicit All projections OK.'
@@ -215,7 +235,7 @@ try {
     New-Item -ItemType Directory -Path $codexRoot -Force | Out-Null
     $conflictConfig = "[mcp_servers.fabric-mcp-server]`ncommand = 'user-owned'`nargs = []`n"
     Set-Content -LiteralPath (Join-Path $codexRoot 'config.toml') -Value $conflictConfig -Encoding UTF8
-    $code = Invoke-IsolatedSetup -Profile $failureProfile -Arguments @{ RepositoryPath=$repo; Target='All'; PluginName='fabric'; SkipCopilotCLI=$true; SkipVSCode=$true; McpLauncher=$fakeMcpLauncher }
+    $code = Invoke-IsolatedSetup -Profile $failureProfile -Arguments @{ RepositoryPath=$repo; Target='All'; PluginName='fabric'; SkipCopilotCLI=$true; SkipVSCode=$true; McpLauncher=$fakeMcpLauncher; ClaudeCli=$fakeClaudeCli }
     if ($code -eq 0) { throw 'Injected Codex MCP conflict did not fail the All run.' }
     if (-not (Test-Path (Join-Path $failureProfile '.copilot\extensions\fabric\skills\fabric-cli\SKILL.md'))) { throw 'Copilot did not remain usable after Codex failure.' }
     if ((Get-Content (Join-Path $codexRoot 'config.toml') -Raw) -notmatch 'user-owned') { throw 'Codex conflict configuration was overwritten.' }
@@ -337,7 +357,84 @@ try {
     $code = Invoke-IsolatedSetup -Profile $manualCodex -Arguments @{ RepositoryPath=$repo; Target='Codex'; PluginName='powerbi'; McpLauncher=$fakeMcpLauncher; McpProvisioner=$fakeMcpProvisioner }
     if ($code -ne 0) { throw 'Codex rejected an equivalent manually repaired direct Node MCP entry.' }
     Write-Output 'Codex direct Node equivalence behavior OK.'
+
+    # --- Claude target (stubbed claude CLI; nothing touches a real Claude profile) ---------------
+    $sharedHashes = { Get-ChildItem (Join-Path $repo 'plugins') -Recurse -File | Where-Object { $_.Name -match '\.(agent\.md|toml)$' -or $_.Name -eq '.mcp.json' -or ($_.Directory.Name -eq 'agents' -and $_.Extension -eq '.md') } | Sort-Object FullName | ForEach-Object { "$($_.FullName)=$((Get-FileHash $_.FullName).Hash)" } }
+    $sharedBefore = (& $sharedHashes) -join "`n"
+    $claudeProfile = New-TestProfile; $profiles += $claudeProfile
+    $env:CLAUDE_STUB_LOG = Join-Path $claudeProfile 'claude-calls.log'
+    $claudeRoot = Join-Path $claudeProfile '.claude'
+    $marketplaceName = 'powerbi-agentic-plugins-claude'
+    $code = Invoke-IsolatedSetup -Profile $claudeProfile -Arguments @{ RepositoryPath=$repo; Target='Claude'; PluginName='fabric'; McpLauncher=$fakeMcpLauncher; ClaudeCli=$fakeClaudeCli }
+    if ($code -ne 0) { throw 'Claude isolated install failed.' }
+    $calls = Get-Content $env:CLAUDE_STUB_LOG
+    if (-not ($calls | Where-Object { $_ -like "plugin marketplace add *marketplace --scope user" })) { throw 'Claude install did not register the generated marketplace at user scope.' }
+    if (-not ($calls | Where-Object { $_ -eq "plugin install fabric@$marketplaceName --scope user" })) { throw 'Claude install did not install the selected plugin.' }
+    if (Test-Path (Join-Path $claudeProfile '.codex')) { throw 'Claude-only setup touched Codex state.' }
+    if (Test-Path (Join-Path $claudeProfile '.copilot')) { throw 'Claude-only setup touched Copilot state.' }
+    $generated = Join-Path $claudeRoot 'powerbi-agentic-plugins\marketplace'
+    foreach ($agentFile in Get-ChildItem (Join-Path $generated 'plugins\fabric\agents') -Filter '*.md') {
+        $text = Get-Content $agentFile.FullName -Raw
+        if ($text -notmatch '(?m)^name:\s*\S+' -or $text -notmatch '(?m)^model: claude-haiku-5-5\s*$') { throw "Claude agent copy is missing name or the Haiku 5.5 pin: $($agentFile.Name)" }
+    }
+    $claudeMcp = (Get-Content (Join-Path $generated 'plugins\fabric\.mcp.json') -Raw | ConvertFrom-Json).mcpServers
+    if ($claudeMcp.FabricIQ.PSObject.Properties['http_headers'] -or $claudeMcp.FabricIQ.PSObject.Properties['http_headers_helper'] -or -not $claudeMcp.FabricIQ.headers -or -not $claudeMcp.FabricIQ.headersHelper) { throw 'Claude MCP projection did not rename the FabricIQ header keys.' }
+    if ($claudeMcp.'fabric-mcp-server'.command -ne 'cmd' -or $claudeMcp.'fabric-mcp-server'.PSObject.Properties['tools']) { throw 'Claude MCP projection did not wrap npx for Windows or drop tools.' }
+    & (Join-Path $repo 'scripts\test-claude-compatibility.ps1') -RepositoryPath $repo -ProjectionRoot $generated -Plugins @('fabric') | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw 'Compatibility check failed on the installed Claude projection.' }
+    if (((& $sharedHashes) -join "`n") -ne $sharedBefore) { throw 'Claude install modified a shared agent, adapter, or .mcp.json file.' }
+    Write-Output 'Claude install and projection OK.'
+
+    # devops agent is not pinned: it inherits the session model.
+    $devopsProfile = New-TestProfile; $profiles += $devopsProfile
+    $code = Invoke-IsolatedSetup -Profile $devopsProfile -Arguments @{ RepositoryPath=$repo; Target='Claude'; PluginName='devops'; McpLauncher=$fakeMcpLauncher; ClaudeCli=$fakeClaudeCli }
+    if ($code -ne 0) { throw 'Claude devops install failed.' }
+    if ((Get-Content (Join-Path $devopsProfile '.claude\powerbi-agentic-plugins\marketplace\plugins\devops\agents\devops.md') -Raw) -notmatch '(?m)^model: inherit\s*$') { throw 'devops Claude agent is not set to inherit.' }
+    Write-Output 'Claude devops inherit model OK.'
+
+    # Existing install without -Force fails and leaves state and CLI calls unchanged.
+    $callCount = @(Get-Content $env:CLAUDE_STUB_LOG).Count
+    $code = Invoke-IsolatedSetup -Profile $claudeProfile -Arguments @{ RepositoryPath=$repo; Target='Claude'; PluginName='fabric'; McpLauncher=$fakeMcpLauncher; ClaudeCli=$fakeClaudeCli }
+    if ($code -eq 0) { throw 'Non-force Claude rerun unexpectedly succeeded.' }
+    if (-not (Test-Path (Join-Path $claudeRoot 'powerbi-agentic-plugins.manifest.json'))) { throw 'Non-force Claude rerun removed the manifest.' }
+    if (@(Get-Content $env:CLAUDE_STUB_LOG).Count -ne $callCount) { throw 'Non-force Claude rerun called the claude CLI.' }
+    Write-Output 'Claude non-force collision behavior OK.'
+
+    # -Force updates, backs up, and re-registers.
+    $code = Invoke-IsolatedSetup -Profile $claudeProfile -Arguments @{ RepositoryPath=$repo; Target='Claude'; PluginName='fabric'; Force=$true; McpLauncher=$fakeMcpLauncher; ClaudeCli=$fakeClaudeCli }
+    if ($code -ne 0) { throw 'Claude force update failed.' }
+    if (-not (Get-ChildItem (Join-Path $claudeRoot 'backups') -Directory -ErrorAction SilentlyContinue)) { throw 'Claude force update did not create a backup.' }
+    if (-not (Get-Content $env:CLAUDE_STUB_LOG | Where-Object { $_ -eq "plugin marketplace update $marketplaceName" })) { throw 'Claude force update did not refresh the marketplace in place.' }
+    Write-Output 'Claude force update behavior OK.'
+
+    # CLI install failure fails the Claude target.
+    $failedProfile = New-TestProfile; $profiles += $failedProfile
+    $code = Invoke-IsolatedSetup -Profile $failedProfile -Arguments @{ RepositoryPath=$repo; Target='Claude'; PluginName='fabric'; McpLauncher=$fakeMcpLauncher; ClaudeCli=$failingClaudeCli }
+    if ($code -eq 0) { throw 'A failed claude plugin install was reported as success.' }
+    Write-Output 'Claude install failure reporting OK.'
+
+    # Missing claude CLI: -Target Claude fails with nothing written; All reports failure but
+    # Codex and Copilot still complete.
+    $noCliProfile = New-TestProfile; $profiles += $noCliProfile
+    $oldPath = $env:PATH
+    try {
+        $claudeCommand = Get-Command claude -ErrorAction SilentlyContinue
+        if ($claudeCommand) {
+            $claudeDirectory = Split-Path $claudeCommand.Source -Parent
+            $env:PATH = (($env:PATH -split ';' | Where-Object { $_ -and $_ -ne $claudeDirectory }) -join ';')
+        }
+        $code = Invoke-IsolatedSetup -Profile $noCliProfile -Arguments @{ RepositoryPath=$repo; Target='Claude'; PluginName='fabric'; McpLauncher=$fakeMcpLauncher }
+        if ($code -eq 0) { throw 'Missing claude CLI was not reported.' }
+        if (Test-Path (Join-Path $noCliProfile '.claude')) { throw 'Missing claude CLI still wrote Claude state.' }
+        $code = Invoke-IsolatedSetup -Profile $noCliProfile -Arguments @{ RepositoryPath=$repo; Target='All'; PluginName='fabric'; SkipCopilotCLI=$true; SkipVSCode=$true; McpLauncher=$fakeMcpLauncher }
+        if ($code -eq 0) { throw 'All did not fail when the claude CLI was missing.' }
+        if (-not (Test-Path (Join-Path $noCliProfile '.codex\powerbi-agentic-plugins.manifest.json')) -or -not (Test-Path (Join-Path $noCliProfile '.copilot\extensions\fabric\skills\fabric-cli\SKILL.md'))) { throw 'Codex and Copilot did not complete when Claude was unavailable.' }
+    } finally {
+        $env:PATH = $oldPath
+    }
+    Write-Output 'Missing claude CLI behavior OK.'
 } finally {
+    Remove-Item Env:\CLAUDE_STUB_LOG -ErrorAction SilentlyContinue
     foreach ($profile in $profiles) {
         if (Test-Path $profile) { Remove-Item -LiteralPath $profile -Recurse -Force -ErrorAction SilentlyContinue }
     }
