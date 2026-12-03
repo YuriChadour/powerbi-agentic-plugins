@@ -264,7 +264,7 @@ function Remove-OldInstallerBackups {
     return $removed
 }
 
-function Copy-CodexSourceTree {
+function Copy-ProjectionSourceTree {
     param([string]$Source, [string]$Destination)
     New-Item -ItemType Directory -Path $Destination -Force | Out-Null
     & robocopy $Source $Destination /E /NFL /NDL /NJH /NJS /NP /XD '.venv' '.git' '__pycache__' /XF '*.pyc' '*.pyo' | Out-Null
@@ -327,11 +327,15 @@ function Install-CodexProjection {
                     New-Item -ItemType Directory -Path $backupPath -Force | Out-Null
                 }
                 $skillBackup = Join-Path $backupPath "skills-$($skill.Name)"
-                Copy-Item $destination $skillBackup -Recurse -Force
+                if ([IO.Path]::GetPathRoot($destination) -ieq [IO.Path]::GetPathRoot($skillBackup)) {
+                    Move-Item -LiteralPath $destination -Destination $skillBackup -ErrorAction Stop
+                } else {
+                    Copy-Item -LiteralPath $destination -Destination $skillBackup -Recurse -Force -ErrorAction Stop
+                    Remove-Item -LiteralPath $destination -Recurse -Force -ErrorAction Stop
+                }
                 Write-Info "Backed up existing Codex skill to: $skillBackup"
-                Remove-Item $destination -Recurse -Force
             }
-            Copy-CodexSourceTree -Source $skill.FullName -Destination $destination
+            Copy-ProjectionSourceTree -Source $skill.FullName -Destination $destination
             $skills += "$plugin/$($skill.Name)"
         }
         foreach ($agent in Get-ChildItem (Join-Path $sourcePlugin "agents") -File -Filter "*.md" -ErrorAction SilentlyContinue) {
@@ -371,13 +375,13 @@ function Get-CodexMcpDefinition {
         $commandMatch = [regex]::Match($block, '(?m)^command\s*=\s*["''](?<value>.*?)["'']\s*$')
         if (-not $commandMatch.Success) { return $null }
         $value.type = 'local'
-        $value.command = $commandMatch.Groups['value'].Value
+        $value.command = $commandMatch.Groups['value'].Value -replace '\\\"', '"' -replace '\\\\', '\'
         $parsedArguments = @()
         $argsMatch = [regex]::Match($block, '(?m)^args\s*=\s*\[(?<value>.*?)\]\s*$')
         if ($argsMatch.Success) {
             foreach ($match in [regex]::Matches($argsMatch.Groups['value'].Value, '"((?:\\.|[^"])*)"|''((?:\\.|[^''])*)''')) {
                 $arg = if ($match.Groups[1].Success) { $match.Groups[1].Value } else { $match.Groups[2].Value }
-                $parsedArguments += ($arg -replace '\\"', '"' -replace '\\\\', '\\')
+                $parsedArguments += ($arg -replace '\\"', '"' -replace '\\\\', '\')
             }
         }
         $value.args = $parsedArguments
@@ -389,14 +393,17 @@ function Remove-CodexMcpBlock {
     param([string]$Config, [string]$Name)
 
     $escapedName = [regex]::Escape($Name)
-    $pattern = "(?ms)^\# BEGIN powerbi-agentic-plugins: $escapedName\s*\r?\n\[mcp_servers\.$escapedName\].*?^\# END powerbi-agentic-plugins: $escapedName\s*\r?\n?"
+    $pattern = "(?ms)^\# BEGIN powerbi-agentic-plugins: $escapedName[ \t]*\r?\n\[mcp_servers\.$escapedName\](?:(?!^\[).)*?^\# END powerbi-agentic-plugins: $escapedName[ \t]*\r?\n?"
     $updated = [regex]::Replace($Config, $pattern, '')
     if ($updated -ne $Config) { return $updated }
+    if ($Config -match "(?m)^\# BEGIN powerbi-agentic-plugins: $escapedName[ \t]*$") {
+        throw "Codex MCP ownership markers for '$Name' are malformed; review the configuration before replacing it."
+    }
 
     # Older installer versions emitted the canonical block without ownership
     # markers. This fallback is used only after the exact legacy signature has
     # passed Test-CodexLegacyMcpDefinition.
-    $legacyPattern = "(?ms)^\[mcp_servers\.$escapedName\].*?(?=^\[mcp_servers\.|\z)"
+    $legacyPattern = "(?ms)^\[mcp_servers\.$escapedName\].*?(?=^\[|\z)"
     return [regex]::Replace($Config, $legacyPattern, '')
 }
 
@@ -488,6 +495,10 @@ function Assert-CodexMcpOwnership {
     foreach ($definition in @(Get-ProjectedMcpDefinitions -RepositoryPath $RepositoryPath -Plugins $Plugins)) {
         $name = $definition.Name
         $existingDefinition = Get-CodexMcpDefinition -Config $existing -Name $name
+        if ($existing -match "(?m)^\# BEGIN powerbi-agentic-plugins: $([regex]::Escape($name))[ \t]*$") {
+            # Validate marker boundaries before modifying the Codex projection.
+            $null = Remove-CodexMcpBlock -Config $existing -Name $name
+        }
         if (-not $existingDefinition -or (Test-McpDefinitionsEquivalent -LeftName $name -Left $existingDefinition.Value -RightName $name -Right $definition.Value)) { continue }
         if ($name -eq 'FabricIQ') { continue }
         $serverBlock = [regex]::Match($existing, "(?ms)^\[mcp_servers\.$([regex]::Escape($name))\].*?(?=^\[|\z)").Value
@@ -1093,11 +1104,16 @@ function Backup-ExistingPlugins {
             }
 
             Write-Info "Backing up existing $pluginName plugin ($($location.Label)) to: $backupDest"
-            Copy-Item -Path $existingPath -Destination $backupDest -Recurse -Force
+            # Both paths normally live on the profile volume. Rename the existing
+            # directory into the backup instead of copying every file and deleting it.
+            # Preserve the copy fallback for profiles whose locations cross volumes.
+            if ([IO.Path]::GetPathRoot($existingPath) -ieq [IO.Path]::GetPathRoot($backupDest)) {
+                Move-Item -LiteralPath $existingPath -Destination $backupDest -ErrorAction Stop
+            } else {
+                Copy-Item -LiteralPath $existingPath -Destination $backupDest -Recurse -Force -ErrorAction Stop
+                Remove-Item -LiteralPath $existingPath -Recurse -Force -ErrorAction Stop
+            }
             $anyBackedUp = $true
-
-            Write-Info "Removing existing $pluginName plugin ($($location.Label))..."
-            Remove-Item -Path $existingPath -Recurse -Force
         }
     }
 
@@ -1321,7 +1337,7 @@ function Install-Plugins {
         
         # Copy plugin files
         Write-Info "Copying $pluginName plugin..."
-        Copy-Item -Path "$sourcePath_Local\*" -Destination $destPath_Local -Recurse -Force
+        Copy-ProjectionSourceTree -Source $sourcePath_Local -Destination $destPath_Local
         
         # Verify key files exist
         if (Test-Path "$destPath_Local\skills") {
@@ -1365,7 +1381,7 @@ function Sync-PluginsToDiscoveryRoot {
             New-Item -ItemType Directory -Path $destPath -Force | Out-Null
         }
 
-        Copy-Item -Path "$sourcePath\*" -Destination $destPath -Recurse -Force
+        Copy-ProjectionSourceTree -Source $sourcePath -Destination $destPath
         Write-Info "Mirrored $pluginName plugin to discovery path: $destPath"
     }
 

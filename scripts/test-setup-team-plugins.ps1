@@ -151,6 +151,25 @@ try {
     if (Test-Path (Join-Path $copilotProfile '.codex')) { throw 'Copilot-only setup touched Codex state.' }
     Write-Output 'Copilot selected-plugin projection OK.'
 
+    # Local environments and bytecode must never be copied to either Copilot location.
+    $excludedProfile = New-TestProfile; $profiles += $excludedProfile
+    $excludedRepo = New-DevopsFixture -Profile $excludedProfile
+    $skillRoot = Join-Path $excludedRepo 'plugins\devops\skills\jira-workflow'
+    New-Item -ItemType Directory -Path (Join-Path $skillRoot '.venv'),(Join-Path $skillRoot '__pycache__') -Force | Out-Null
+    Set-Content -LiteralPath (Join-Path $skillRoot '.venv\sentinel.txt') -Value 'local environment'
+    Set-Content -LiteralPath (Join-Path $skillRoot '__pycache__\sentinel.pyc') -Value 'cache'
+    Set-Content -LiteralPath (Join-Path $skillRoot 'sentinel.pyc') -Value 'bytecode'
+    $code = Invoke-IsolatedSetup -Profile $excludedProfile -Arguments @{ RepositoryPath=$excludedRepo; Target='Copilot'; PluginName='devops'; SkipCopilotCLI=$true; SkipVSCode=$true; McpLauncher=$fakeMcpLauncher }
+    if ($code -ne 0) { throw 'Copilot exclusion fixture install failed.' }
+    foreach ($root in @('.copilot\installed-plugins\powerbi-agentic-plugins\devops', '.copilot\extensions\devops')) {
+        $projectedSkill = Join-Path $excludedProfile "$root\skills\jira-workflow"
+        if (-not (Test-Path (Join-Path $projectedSkill 'SKILL.md'))) { throw 'Expected skill missing from Copilot projection.' }
+        foreach ($entry in @('.venv','__pycache__','sentinel.pyc')) {
+            if (Test-Path (Join-Path $projectedSkill $entry)) { throw "Copilot copied excluded $entry into $root." }
+        }
+    }
+    Write-Output 'Copilot runtime exclusion behavior OK.'
+
     # Missing Node.js is optional for the fabric Copilot projection. Remove its
     # PATH segment for this disposable run and verify setup remains successful.
     $optionalProfile = New-TestProfile; $profiles += $optionalProfile
@@ -173,9 +192,20 @@ try {
     $code = Invoke-IsolatedSetup -Profile $allProfile -Arguments @{ RepositoryPath=$repo; PluginName='fabric'; SkipCopilotCLI=$true; SkipVSCode=$true; McpLauncher=$fakeMcpLauncher; ClaudeCli=$fakeClaudeCli }
     if ($code -ne 0) { throw 'Default All install failed.' }
     & (Join-Path $repo 'scripts\validate-codex-projection.ps1') -RepositoryPath $repo -ProjectionRoot (Join-Path $allProfile '.codex')
+    $oldSkill = Join-Path $allProfile '.codex\skills\fabric-cli\backup-sentinel.txt'
+    $oldInstalled = Join-Path $allProfile '.copilot\installed-plugins\powerbi-agentic-plugins\fabric\backup-sentinel.txt'
+    $oldDiscovered = Join-Path $allProfile '.copilot\extensions\fabric\backup-sentinel.txt'
+    Set-Content -LiteralPath $oldSkill -Value 'codex backup'
+    Set-Content -LiteralPath $oldInstalled -Value 'installed backup'
+    Set-Content -LiteralPath $oldDiscovered -Value 'discovery backup'
     $code = Invoke-IsolatedSetup -Profile $allProfile -Arguments @{ RepositoryPath=$repo; Target='All'; PluginName='fabric'; Force=$true; SkipCopilotCLI=$true; SkipVSCode=$true; McpLauncher=$fakeMcpLauncher; ClaudeCli=$fakeClaudeCli }
     if ($code -ne 0) { throw 'Explicit All force update failed.' }
-    if (-not (Get-ChildItem (Join-Path $allProfile '.codex\backups') -Directory -ErrorAction SilentlyContinue)) { throw 'Force update did not create a Codex backup.' }
+    $codexBackup = Get-ChildItem (Join-Path $allProfile '.codex\backups') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+    $copilotBackup = Get-ChildItem (Join-Path $allProfile '.copilot\backups') -Directory -ErrorAction SilentlyContinue | Select-Object -First 1
+    if (-not $codexBackup -or -not (Test-Path (Join-Path $codexBackup.FullName 'skills-fabric-cli\backup-sentinel.txt'))) { throw 'Codex backup did not preserve the previous skill.' }
+    foreach ($location in @('installed-plugins','extensions')) {
+        if (-not $copilotBackup -or -not (Test-Path (Join-Path $copilotBackup.FullName "$location\fabric\backup-sentinel.txt"))) { throw "Copilot backup did not preserve $location." }
+    }
     Write-Output 'Default and explicit All projections OK.'
 
     # Backup retention is strict: old artifacts are removed, while an artifact
@@ -256,6 +286,18 @@ try {
     if (Test-Path (Join-Path $canonicalRoot 'powerbi-agentic-plugins.manifest.json')) { throw 'Canonical collision created a Codex projection before failing.' }
     Write-Output 'Canonical Codex MCP ownership behavior OK.'
 
+    # Malformed ownership markers must fail before projection and preserve unrelated tables.
+    $markerProfile = New-TestProfile; $profiles += $markerProfile
+    $markerRoot = Join-Path $markerProfile '.codex'
+    New-Item -ItemType Directory -Path $markerRoot -Force | Out-Null
+    $markerConfig = "# BEGIN powerbi-agentic-plugins: fabric-mcp-server`n[mcp_servers.fabric-mcp-server]`ncommand = 'old'`n[realtime]`nvoice = 'juniper'`n# END powerbi-agentic-plugins: fabric-mcp-server`n"
+    Set-Content -LiteralPath (Join-Path $markerRoot 'config.toml') -Value $markerConfig -Encoding UTF8
+    $code = Invoke-IsolatedSetup -Profile $markerProfile -Arguments @{ RepositoryPath=$repo; Target='Codex'; PluginName='fabric'; Force=$true; McpLauncher=$fakeMcpLauncher }
+    if ($code -eq 0) { throw 'Malformed ownership markers were accepted.' }
+    if (Test-Path (Join-Path $markerRoot 'powerbi-agentic-plugins.manifest.json')) { throw 'Malformed marker failure modified the Codex projection.' }
+    if ((Get-Content (Join-Path $markerRoot 'config.toml') -Raw).Trim() -ne $markerConfig.Trim()) { throw 'Malformed marker failure modified user configuration.' }
+    Write-Output 'Malformed Codex ownership marker behavior OK.'
+
     # A pre-marker installer registration with the exact pinned legacy npx
     # signature is migrated by -Force instead of being treated as a collision.
     $legacyProfile = New-TestProfile; $profiles += $legacyProfile
@@ -265,11 +307,14 @@ try {
         '[mcp_servers.powerbi-modeling-mcp]'
         'command = "npx"'
         'args = ["-y", "@microsoft/powerbi-modeling-mcp-win32-x64@1.0.0", "--start"]'
+        '[realtime]'
+        'voice = "juniper"'
     ) | Set-Content (Join-Path $legacyRoot 'config.toml') -Encoding UTF8
     $code = Invoke-IsolatedSetup -Profile $legacyProfile -Arguments @{ RepositoryPath=$repo; Target='Codex'; PluginName='powerbi'; Force=$true; McpLauncher=$fakeMcpLauncher; McpProvisioner=$fakeMcpProvisioner }
     if ($code -ne 0) { throw 'Legacy installer-owned Codex MCP entry was not migrated.' }
     $legacyResult = Get-Content (Join-Path $legacyRoot 'config.toml') -Raw
     if ($legacyResult -notmatch '# BEGIN powerbi-agentic-plugins: powerbi-modeling-mcp' -or $legacyResult -notmatch '(?i)npx-cli\.js') { throw 'Legacy Codex MCP entry was not replaced with the owned direct-Node projection.' }
+    if ($legacyResult -notmatch '(?m)^\[realtime\]' -or $legacyResult -notmatch 'voice = "juniper"') { throw 'Legacy migration removed an unrelated TOML table.' }
     Write-Output 'Legacy Codex MCP migration behavior OK.'
 
     # A user-owned FabricIQ entry is preserved as a warning while the rest of
@@ -332,6 +377,12 @@ try {
     if (-not (@($projectedCopilotMcp.mcpServers.'powerbi-modeling-mcp'.args) | Where-Object { [IO.Path]::GetFileName($_) -eq 'npx-cli.js' })) { throw 'Copilot Windows projection does not use npm npx-cli.js.' }
     if (@($projectedCopilotMcp.mcpServers.'powerbi-modeling-mcp'.args) -notcontains '@microsoft/powerbi-modeling-mcp-win32-x64@1.0.0') { throw 'Copilot Windows projection does not use the pinned x64 package.' }
     if (@($projectedCopilotMcp.mcpServers.'powerbi-modeling-mcp'.args) -notcontains '--start') { throw 'Copilot Windows projection is missing the platform package start mode.' }
+    foreach ($copilotRoot in @('.copilot\installed-plugins\powerbi-agentic-plugins\powerbi', '.copilot\extensions\powerbi')) {
+        $projectedPlugin = Join-Path $hostedProfile $copilotRoot
+        if (-not (Test-Path $projectedPlugin)) { throw "Copilot projection missing: $projectedPlugin" }
+        if (@(Get-ChildItem -LiteralPath $projectedPlugin -Directory -Recurse -Force | Where-Object { $_.Name -in @('.venv', '__pycache__', '.git') }).Count -gt 0) { throw 'Copilot projection contains local runtime or Git directories.' }
+        if (@(Get-ChildItem -LiteralPath $projectedPlugin -File -Recurse -Force | Where-Object { $_.Extension -in @('.pyc', '.pyo') }).Count -gt 0) { throw 'Copilot projection contains Python bytecode.' }
+    }
     Write-Output 'Hosted/local transport mismatch and Copilot Windows projection OK.'
 
     $projectedCodex = New-TestProfile; $profiles += $projectedCodex
@@ -351,11 +402,12 @@ try {
     $npxCli = Join-Path (Split-Path -Parent $nodeCommand) 'node_modules\npm\bin\npx-cli.js'
     @(
         '[mcp_servers.powerbi-modeling-mcp]'
-        "command = `"$nodeCommand`""
-        "args = [`"$npxCli`", `"-y`", `"@microsoft/powerbi-modeling-mcp-win32-x64@1.0.0`", `"--start`"]"
+        "command = `"$($nodeCommand -replace '\\', '\\')`""
+        "args = [`"$($npxCli -replace '\\', '\\')`", `"-y`", `"@microsoft/powerbi-modeling-mcp-win32-x64@1.0.0`", `"--start`"]"
     ) | Set-Content (Join-Path $manualCodexRoot 'config.toml') -Encoding UTF8
     $code = Invoke-IsolatedSetup -Profile $manualCodex -Arguments @{ RepositoryPath=$repo; Target='Codex'; PluginName='powerbi'; McpLauncher=$fakeMcpLauncher; McpProvisioner=$fakeMcpProvisioner }
     if ($code -ne 0) { throw 'Codex rejected an equivalent manually repaired direct Node MCP entry.' }
+    if ((Get-Content (Join-Path $manualCodexRoot 'config.toml') -Raw) -match '# BEGIN powerbi-agentic-plugins: powerbi-modeling-mcp') { throw 'Equivalent user-owned Codex MCP entry was replaced.' }
     Write-Output 'Codex direct Node equivalence behavior OK.'
 
     # --- Claude target (stubbed claude CLI; nothing touches a real Claude profile) ---------------
