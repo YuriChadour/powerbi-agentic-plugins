@@ -1,0 +1,215 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║         Power BI Agentic Plugins — Team Setup Script                      ║
+║                                                                            ║
+║  This script installs all plugins, or a single selected plugin, to your    ║
+║  user profile for use with Codex, GitHub Copilot, and/or Claude Code.     ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+
+ + ================================================================================
+Locating Repository
+================================================================================
+✓ Repository found at: C:\Development\powerbi-agentic-plugins
+✓ Source catalog validated: 5 plugin(s), marketplace and MCP definitions
+ℹ Target: All; plugins: powerbi, fabric, devops, skill-creator, spec-lifecycle; source: C:\Development\powerbi-agentic-plugins
+
+ + ================================================================================
+Checking selected plugin capabilities
+================================================================================
+✓ Node.js available
+✓ uv available
+✓ Power BI Desktop Bridge CLI available
+✓ ADOMD.NET client available
+
+ + ================================================================================
+Provisioning uv (Python tool manager)
+================================================================================
+✓ uv already installed ✓ (C:\Users\IOURICHADOUR\AppData\Roaming\Python\Python311\Scripts\uv.exe)
+✓ Power BI Modeling MCP package provisioned: @microsoft/powerbi-modeling-mcp-win32-x64@1.0.0
+✗ Codex failed: Codex MCP server 'powerbi-modeling-mcp' already exists and is not installer-owned; no Codex projection was modified. Remove or rename the user-owned entry, then rerun setup.
+ℹ Recovery: restore the latest backup under C:\Users\IOURICHADOUR\.codex\backups
+
+ + ================================================================================
+Validating Prerequisites
+================================================================================
+ℹ PowerShell version: 7.6.9
+✓ PowerShell 5.1+ ✓
+ℹ Git: git version 2.51.0.windows.1
+✓ Git installed ✓
+ℹ Node.js: v26.13.1
+✓ Node.js installed ✓
+✓ GitHub Copilot CLI found ✓
+✓ VS Code found ✓
+
+ + ================================================================================
+Backing Up Existing Plugins
+================================================================================
+ℹ Removed 6 installer backup artifact(s) older than 7 days from C:\Users\IOURICHADOUR\.copilot\backups
+ℹ Backing up existing powerbi plugin (installed-plugins) to: C:\Users\IOURICHADOUR\.copilot\backups\20261202-222244\installed-plugins\powerbi
+ℹ Removing existing powerbi plugin (installed-plugins)...
+ℹ Backing up existing fabric plugin (installed-plugins) to: C:\Users\IOURICHADOUR\.copilot\backups\20261202-222244\installed-plugins\fabric
+ℹ Removing existing fabric plugin (installed-plugins)...
+ℹ Backing up existing devops plugin (installed-plugins) to: C:\Users\IOURICHADOUR\.copilot\backups\20261202-222244\installed-plugins\devops
+ℹ Removing existing devops plugin (installed-plugins)...
+ℹ Backing up existing skill-creator plugin (installed-plugins) to: C:\Users\IOURICHADOUR\.copilot\backups\20261202-222244\installed-plugins\skill-creator
+ℹ Removing existing skill-creator plugin (installed-plugins)...
+ℹ Backing up existing spec-lifecycle plugin (installed-plugins) to: C:\Users\IOURICHADOUR\.copilot\backups\20261202-222244\installed-plugins\spec-lifecycle
+ℹ Removing existing spec-lifecycle plugin (installed-plugins)...
+ℹ Backing up existing powerbi plugin (extensions) to: C:\Users\IOURICHADOUR\.copilot\backups\20261202-222244\extensions\powerbi
+ℹ Removing existing powerbi plugin (extensions)...
+ℹ Backing up existing fabric plugin (extensions) to: C:\Users\IOURICHADOUR\.copilot\backups\20261202-222244\extensions\fabric
+ℹ Removing existing fabric plugin (extensions)...
+ℹ Backing up existing devops plugin (extensions) to: C:\Users\IOURICHADOUR\.copilot\backups\20261202-222244\extensions\devops
+ℹ Removing existing devops plugin (extensions)...
+ℹ Backing up existing skill-creator plugin (extensions) to: C:\Users\IOURICHADOUR\.copilot\backups\20261202-222244\extensions\skill-creator
+ℹ Removing existing skill-creator plugin (extensions)...
+ℹ Backing up existing spec-lifecycle plugin (extensions) to: C:\Users\IOURICHADOUR\.copilot\backups\20261202-222244\extensions\spec-lifecycle
+ℹ Removing existing spec-lifecycle plugin (extensions)...
+✓ Existing plugins backed up to: C:\Users\IOURICHADOUR\.copilot\backups\20261202-222244
+
+ + ================================================================================
+Installing Plugins
+================================================================================
+ℹ Target plugins: powerbi, fabric, devops, skill-creator, spec-lifecycle
+ℹ Copying powerbi plugin...
+✓ powerbi plugin installed ✓
+ℹ Copying fabric plugin...
+✓ fabric plugin installed ✓
+ℹ Copying devops plugin...
+✓ devops plugin installed ✓
+ℹ Copying skill-creator plugin...
+✓ skill-creator plugin installed ✓
+ℹ Copying spec-lifecycle plugin...
+✓ spec-lifecycle plugin installed ✓
+ℹ Projected Copilot MCP definitions for powerbi: C:\Users\IOURICHADOUR\.copilot\installed-plugins\powerbi-agentic-plugins\powerbi\.mcp.json
+ℹ Projected Copilot MCP definitions for fabric: C:\Users\IOURICHADOUR\.copilot\installed-plugins\powerbi-agentic-plugins\fabric\.mcp.json
+ℹ Mirrored powerbi plugin to discovery path: C:\Users\IOURICHADOUR\.copilot\extensions\powerbi
+ℹ Mirrored fabric plugin to discovery path: C:\Users\IOURICHADOUR\.copilot\extensions\fabric
+ℹ Mirrored devops plugin to discovery path: C:\Users\IOURICHADOUR\.copilot\extensions\devops
+ℹ Mirrored skill-creator plugin to discovery path: C:\Users\IOURICHADOUR\.copilot\extensions\skill-creator
+ℹ Mirrored spec-lifecycle plugin to discovery path: C:\Users\IOURICHADOUR\.copilot\extensions\spec-lifecycle
+
+ + ================================================================================
+Registering Plugins in Copilot Config
+================================================================================
+ℹ Updated powerbi in config.json (version 0.5.3)
+ℹ Updated fabric in config.json (version 0.2.1)
+ℹ Updated devops in config.json (version 0.2.2)
+ℹ Updated skill-creator in config.json (version 1.0.0)
+ℹ Updated spec-lifecycle in config.json (version 0.1.1)
+✓ Plugin registrations saved to config.json ✓
+ℹ powerbi@powerbi-agentic-plugins already enabled in settings.json
+ℹ fabric@powerbi-agentic-plugins already enabled in settings.json
+ℹ devops@powerbi-agentic-plugins already enabled in settings.json
+ℹ skill-creator@powerbi-agentic-plugins already enabled in settings.json
+ℹ spec-lifecycle@powerbi-agentic-plugins already enabled in settings.json
+✓ Plugin settings saved to settings.json ✓
+
+ + ================================================================================
+Validating Installation
+================================================================================
+✓ powerbi plugin: agents ✓ skills ✓ mcp ✓
+✓ fabric plugin: agents ✓ skills ✓ mcp ✓
+✓ devops plugin: agents ✓ skills ✓ mcp (optional)
+✓ skill-creator plugin: agents (optional) skills ✓ mcp (optional)
+✓ spec-lifecycle plugin: agents (optional) skills ✓ mcp (optional)
+ℹ Installed plugins and skills:
+ℹ   - powerbi/check-updates
+ℹ   - powerbi/dax-data-quality
+ℹ   - powerbi/dax-test-framework
+ℹ   - powerbi/dax-unit-testing
+ℹ   - powerbi/paginated-report-authoring
+ℹ   - powerbi/powerbi-cicd
+ℹ   - powerbi/powerbi-report-authoring
+ℹ   - powerbi/powerbi-report-design
+ℹ   - powerbi/powerbi-report-management
+ℹ   - powerbi/powerbi-report-planning
+ℹ   - powerbi/prep-powerbi-for-report-copilot
+ℹ   - powerbi/semantic-model-authoring
+ℹ   - powerbi/skill-merge-planner
+ℹ   - powerbi/sql-data-quality
+ℹ   - powerbi/tmdl
+ℹ   - powerbi/agents/pbip-validator.md
+ℹ   - powerbi/agents/pbip-validator.toml
+ℹ   - powerbi/agents/powerbi-architect.agent.md
+ℹ   - powerbi/agents/powerbi-architect.toml
+ℹ   - powerbi/agents/powerbi-developer.agent.md
+ℹ   - powerbi/agents/powerbi-developer.toml
+ℹ   - powerbi/agents/pql-tester.agent.md
+ℹ   - powerbi/agents/pql-tester.toml
+ℹ   - fabric/audit-tenant-settings
+ℹ   - fabric/databricks-migration
+ℹ   - fabric/dataflows-cli
+ℹ   - fabric/e2e-medallion-architecture
+ℹ   - fabric/eventhouse-cli
+ℹ   - fabric/eventstream-cli
+ℹ   - fabric/fabric-capacity
+ℹ   - fabric/fabric-cicd
+ℹ   - fabric/fabric-cli
+ℹ   - fabric/fabriciq
+ℹ   - fabric/hdinsight-migration
+ℹ   - fabric/spark-cli
+ℹ   - fabric/sqldw-cli
+ℹ   - fabric/synapse-migration
+ℹ   - fabric/agents/FabricDataEngineer.agent.md
+ℹ   - fabric/agents/FabricDataEngineer.toml
+ℹ   - fabric/agents/FabricMigrationEngineer.agent.md
+ℹ   - fabric/agents/FabricMigrationEngineer.toml
+ℹ   - devops/azure-devops-standard-branch-policy
+ℹ   - devops/git-branch-guard
+ℹ   - devops/jira-workflow
+ℹ   - devops/troubleshooting-workflow
+ℹ   - devops/agents/devops.agent.md
+ℹ   - devops/agents/devops.toml
+ℹ   - skill-creator/skill-creator
+ℹ   - spec-lifecycle/openspec-bridge
+✓ Copilot MCP initialize verified: powerbi-modeling-mcp
+✓ Copilot MCP initialize verified: fabric-mcp-server
+ℹ Removed 1 installer backup artifact(s) older than 7 days from C:\Users\IOURICHADOUR\.claude\backups
+✓ Claude backup created: C:\Users\IOURICHADOUR\.claude\backups\20261202-222628
+⚠ Claude Code already has 'devops@powerbi-agentic-plugins'. It uses the shared agent files (Copilot model values) and will duplicate agents from this install. Consider: claude plugin uninstall devops@powerbi-agentic-plugins
+⚠ Claude Code already has 'fabric@powerbi-agentic-plugins'. It uses the shared agent files (Copilot model values) and will duplicate agents from this install. Consider: claude plugin uninstall fabric@powerbi-agentic-plugins
+⚠ Claude Code already has 'powerbi@powerbi-agentic-plugins'. It uses the shared agent files (Copilot model values) and will duplicate agents from this install. Consider: claude plugin uninstall powerbi@powerbi-agentic-plugins
+⚠ Claude Code already has 'skill-creator@powerbi-agentic-plugins'. It uses the shared agent files (Copilot model values) and will duplicate agents from this install. Consider: claude plugin uninstall skill-creator@powerbi-agentic-plugins
+⚠ Claude Code already has 'spec-lifecycle@powerbi-agentic-plugins'. It uses the shared agent files (Copilot model values) and will duplicate agents from this install. Consider: claude plugin uninstall spec-lifecycle@powerbi-agentic-plugins
+✓ Claude plugin installed: powerbi@powerbi-agentic-plugins-claude
+✓ Claude plugin installed: fabric@powerbi-agentic-plugins-claude
+✓ Claude plugin installed: devops@powerbi-agentic-plugins-claude
+✓ Claude plugin installed: skill-creator@powerbi-agentic-plugins-claude
+✓ Claude plugin installed: spec-lifecycle@powerbi-agentic-plugins-claude
+✓ Claude projection installed: C:\Users\IOURICHADOUR\.claude\powerbi-agentic-plugins\marketplace (7 agents, 3 MCP servers)
+✓ Claude MCP initialize verified: powerbi-modeling-mcp
+✓ Claude MCP initialize verified: fabric-mcp-server
+✓ Python VS Code extension already installed ✓
+
+ + ================================================================================
+Installing/upgrading Power BI Report Authoring CLI
+================================================================================
+ℹ Running: npm install -g @microsoft/powerbi-report-authoring-cli@latest
+✓ powerbi-report-author CLI already at latest ✓ (0.5.0)
+
+ + ================================================================================
+Installing/upgrading Power BI Desktop Bridge CLI
+================================================================================
+ℹ Running: npm install -g @microsoft/powerbi-desktop-bridge-cli@latest
+✓ powerbi-desktop CLI already at latest ✓ (1.1.0)
+
+ + ================================================================================
+Provisioning ADOMD.NET Client Library
+================================================================================
+✓ ADOMD.NET client already available ✓ (C:\Program Files\Microsoft.NET\ADOMD.NET\160)
+
+ + ================================================================================
+Setup Summary
+================================================================================
+
+Target  Status Path                                                              Plugins
+------  ------ ----                                                              -------
+Copilot Ready  C:\Users\IOURICHADOUR\.copilot\extensions                         powerbi, fabric, devops, skill-creator, spec-lifec…
+Claude  Ready  C:\Users\IOURICHADOUR\.claude\powerbi-agentic-plugins\marketplace powerbi, fabric, devops, skill-creator, spec-lifec…
+
+ℹ Copilot: plugins=powerbi, fabric, devops, skill-creator, spec-lifecycle; skills=projected; agents=projected; MCP=ready: powerbi-modeling-mcp, fabric-mcp-server, FabricIQ
+ℹ Copilot backup: C:\Users\IOURICHADOUR\.copilot\backups\20261202-222244
+ℹ Claude: plugins=powerbi, fabric, devops, skill-creator, spec-lifecycle; skills=projected; agents=7; MCP=powerbi/powerbi-modeling-mcp, fabric/fabric-mcp-server, fabric/FabricIQ
+ℹ Claude backup: C:\Users\IOURICHADOUR\.claude\backups\20261202-222628
+ℹ Restart the selected harness(es) to discover the projection. Verify Codex with scripts\validate-codex-projection.ps1, Copilot with copilot plugin list, or Claude with claude plugin list.
