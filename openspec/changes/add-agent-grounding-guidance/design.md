@@ -35,7 +35,7 @@ flowchart LR
     SRC --> INST["setup-team-plugins.ps1<br/>managed-block writer"]
     INST -->|marker block + backup + manifest hash| CX["Codex: ~/.codex/AGENTS.md"]
     INST -->|marker block + backup + manifest hash| CP["Copilot: user instructions file"]
-    LES["Project LESSONS.md<br/>(in repo, PR-reviewed)"] --> HOOK
+    LES["Project MEMORY.md / Lessons<br/>(in repo, PR-reviewed)"] --> HOOK
     CL & CX & CP -->|agent proposes lesson, writes after confirmation| LES
     PRUNE["prune-lessons skill<br/>(approval-gated)"] --> LES
     VAL["validate scripts<br/>parity, hook safety, content scan"] -.-> SRC
@@ -46,8 +46,8 @@ flowchart LR
 
 ### D1. One source, delivered by each harness's best always-on mechanism
 Source: `plugins/agent-grounding/assets/grounding-rules.md`.
-- **Claude Code:** a `SessionStart` hook in the `agent-grounding` plugin prints the file; Claude Code adds `SessionStart` stdout to session context. Enabling or disabling the plugin turns the rules on or off, the marketplace versions them, and no user file is edited. FILL: verify stdout-as-context behaviour on the installed Claude Code version (task 1.2).
-- **Codex and Copilot:** the installer writes the file into a marker-delimited block (D7) in the user-level instruction file. Codex: `~/.codex/AGENTS.md` (respecting `CODEX_HOME`). Copilot: FILL, verify the user-level instructions path on the installed Copilot CLI (task 1.2).
+- **Claude Code:** a `SessionStart` hook in the `agent-grounding` plugin prints the file; Claude Code adds `SessionStart` stdout to session context. Enabling or disabling the plugin turns the rules on or off, the marketplace versions them, and no user file is edited. Verified 2026-12-04 on Claude Code 2.1.336: a plugin `SessionStart` hook's stdout appeared in the model's session context (`claude -p --plugin-dir` probe).
+- **Codex and Copilot:** the installer writes the file into a marker-delimited block (D7) in the user-level instruction file. Codex: `~/.codex/AGENTS.md` (respecting `CODEX_HOME`). Copilot: `$COPILOT_HOME/copilot-instructions.md` (default `~/.copilot/copilot-instructions.md`); verified 2026-12-04 on Copilot CLI 1.0.114 with `copilot instruction list` against a temporary `COPILOT_HOME` (listed under "Personal instructions"). Codex `$CODEX_HOME/AGENTS.md` verified on codex-cli 0.172.0 (`codex debug prompt-input` with a temporary `CODEX_HOME` included the file's text).
 
 Alternatives rejected: ship rules only inside skills (skills load only when judged relevant; grounding must apply to every task); merge into a user file without markers, as the workout does (cannot be updated or removed cleanly); a marker block in `~/.claude/CLAUDE.md` for Claude (needs backup and conflict handling that the plugin hook avoids).
 
@@ -59,9 +59,11 @@ The rule file has two sections, target under about 40 lines in total:
 The rule file names tools and required checks only. Commands, PID selection and error handling stay in the owning skills (`powerbi-report-authoring/references/powerbi-desktop.md`, etc.), so there is no second copy of domain guidance (consistent with codex-plugin-compatibility). Rule text SHALL NOT restate firm policy and SHALL NOT contradict the organization instructions; in particular, scope rules describe what to change, never whether to ask before changing.
 
 ### D3. Lessons are project-scoped and confirmed
-The workout appends to global `~/.claude/CLAUDE.md`. A global, unreviewed, self-edited file can accumulate client-specific or wrong rules that follow the user into every repo. Decision: lessons go to a repo file (`LESSONS.md` at the repo root, imported by project `CLAUDE.md` and referenced from `AGENTS.md`; decided 2026-12-04), reviewed in PRs. On correction the agent proposes one generic lesson line and writes it only after the user confirms.
 
-Relation to Claude Code auto-memory: `LESSONS.md` holds team-wide, generic working rules for the repo; Claude's per-user auto-memory holds personal preferences and project context. A correction that is a team rule goes to `LESSONS.md` (after confirmation) and is not duplicated into auto-memory.
+Root `MEMORY.md` is the canonical record for durable decisions and confirmed lessons, following the convention used by Glasslake-1. `TROUBLESHOOTING.md` holds investigation history and evidence.
+The workout appends to global `~/.claude/CLAUDE.md`. A global, unreviewed, self-edited file can accumulate client-specific or wrong rules that follow the user into every repo. Decision: lessons go to the `## Lessons` section of root `MEMORY.md`, referenced by repository instruction files, reviewed in PRs. On correction the agent proposes one generic lesson line and writes it only after the user confirms.
+
+Relation to Claude Code auto-memory: the Lessons section holds team-wide, generic working rules for the repo; Claude's per-user auto-memory holds personal preferences and project context. A correction that is a team rule goes to that section (after confirmation) and is not duplicated into auto-memory.
 
 Lesson line format, so the follow-up promotion job (`add-lessons-promotion`) can parse lessons without judgment:
 
@@ -137,5 +139,5 @@ Populating it (collecting repo lessons, choosing generic ones that appear in two
 
 ## Open Questions
 
-- Copilot user-level instructions path, Claude `SessionStart` stdout-as-context, and Codex/Copilot hook support on installed versions (FILL, task 1.2).
+- None open from task 1.2. Findings (2026-12-04): Claude `SessionStart` stdout reaches context; Codex user instructions live at `$CODEX_HOME/AGENTS.md`; Copilot's at `$COPILOT_HOME/copilot-instructions.md`. Hook support: Codex lists a stable `hooks` feature (`plugin_hooks` is `removed`); Copilot CLI documents user-level `hooks` in `settings.json` including `SessionStart`. Neither was tested end to end, so this change keeps marker blocks for both (D4); hook delivery for them is a candidate follow-up.
 - How the promotion job finds repos: deferred to `add-lessons-promotion`.

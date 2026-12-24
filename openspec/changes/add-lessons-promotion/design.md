@@ -1,7 +1,7 @@
 ## Context
 
 `add-agent-grounding-guidance` defines:
-- per-repo `LESSONS.md` with lines `- [YYYY-MM-DD] [area] text`, optionally ending `(promoted YYYY-MM-DD)`;
+- the `## Lessons` section of per-repo `MEMORY.md` with lines `- [YYYY-MM-DD] [area] text`, optionally ending `(promoted YYYY-MM-DD)`;
 - `plugins/agent-grounding/assets/shared-lessons.md`, shipped empty and delivered after the rules to every harness, with a length cap (about 30 lessons) and a sensitive-content scan;
 - a `prune-lessons` skill that removes promoted lines after approval.
 
@@ -26,7 +26,7 @@ This change adds the step that fills `shared-lessons.md`. It must be implemented
 ### D2. Repo discovery
 A list file in this repo, `plugins/agent-grounding/lessons-sources.json`, names each source repo (URL and branch). It is explicit and changed through PRs like any other file (decided 2026-12-04). Rejected: GitHub topic or org search via `gh`; less upkeep, but it can pick up repos nobody intended.
 
-The skill reads `LESSONS.md` from each repo's default branch through `gh` or a shallow fetch. It never runs code from those repos.
+The skill reads only the `## Lessons` section of root `MEMORY.md` from each repo's default branch through `gh` or a shallow fetch. It never runs code from those repos.
 
 ### D3. Promotion criteria
 A candidate lesson must:

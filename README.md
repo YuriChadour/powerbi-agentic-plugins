@@ -26,7 +26,10 @@ Codex skills are projected to `$env:USERPROFILE\.codex\skills`, and checked-in C
 | **[fabric](./plugins/fabric)**   | Navigate workspaces, import/export item definitions, call Fabric & Power BI REST APIs, run jobs, and manage OneLake files.        |
 | **[devops](./plugins/devops)**   | Enforce branch hygiene, standard Azure DevOps branch policies, and team-safe Git workflows.                                      |
 | **[skill-creator](./plugins/skill-creator)** | Official Anthropic skill-authoring toolkit — create new skills, run with-skill/baseline benchmark evals, optimize trigger descriptions, and package `.skill` files. Vendored unmodified from [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official). |
+| **[agent-grounding](./plugins/agent-grounding)** | Grounding rules for development behaviour and answer verification, delivered to Claude Code (session-start hook), Codex and Copilot (managed instruction block), plus a project lessons workflow in `MEMORY.md` with an approval-gated `prune-lessons` skill. Guidance, not enforcement. |
 | **[spec-lifecycle](./plugins/spec-lifecycle)** | Optional OpenSpec bridge for `powerbi-architect` specs — adds change-tracking, status, and archive history on top of `specs/<work-item>/<Name>.spec.md` without altering how those specs are authored. |
+
+Agent grounding rules come from one source (`plugins/agent-grounding/assets/grounding-rules.md`). Claude Code receives them from a `SessionStart` hook (delivery guaranteed while the plugin is enabled); Codex and Copilot receive an installer-managed block in their user-level instruction file (instructions only). In every harness compliance is advisory, not enforced. See [COMPATIBILITY.md](./COMPATIBILITY.md) for paths, ownership and validation. Team lessons live in the Lessons section of [MEMORY.md](./MEMORY.md); agents propose a lesson after a correction and write it only after you confirm.
 
 Every plugin follows the same structure:
 

@@ -2,7 +2,7 @@
 
 ## Why
 
-`add-agent-grounding-guidance` keeps lessons per repo (`LESSONS.md`), reviewed in each repo's PRs. Lessons that apply to every Power BI or Fabric repo stay trapped in the repo where the correction happened, so other repos and teammates repeat the same mistake. A periodic, reviewed promotion step moves generic lessons into the central `shared-lessons.md`, which that change already delivers to Claude Code, Codex and Copilot.
+`add-agent-grounding-guidance` keeps lessons in each repository under the `MEMORY.md` Lessons section, reviewed in each repo's PRs. Lessons that apply to every Power BI or Fabric repo stay trapped in the repo where the correction happened, so other repos and teammates repeat the same mistake. A periodic, reviewed promotion step moves generic lessons into the central `shared-lessons.md`, which that change already delivers to Claude Code, Codex and Copilot.
 
 ## What Changes
 

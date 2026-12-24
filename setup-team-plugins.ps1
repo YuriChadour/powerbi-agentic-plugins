@@ -26,7 +26,7 @@
 
 .PARAMETER PluginName
     Install only the specified plugin instead of all plugins.
-    Valid values: powerbi, fabric, devops, skill-creator, spec-lifecycle
+    Valid values: powerbi, fabric, devops, skill-creator, spec-lifecycle, agent-grounding
      
 .PARAMETER Target
     Which harness to install for: Codex, Copilot, Claude, or All (default).
@@ -73,7 +73,7 @@
 [CmdletBinding()]
 param(
     [string]$RepositoryPath,
-    [ValidateSet("powerbi", "fabric", "devops", "skill-creator", "spec-lifecycle")]
+    [ValidateSet("powerbi", "fabric", "devops", "skill-creator", "spec-lifecycle", "agent-grounding")]
     [string]$PluginName,
     [ValidateSet("Codex", "Copilot", "Claude", "All")]
     [string]$Target = "All",
@@ -135,7 +135,7 @@ function Get-TargetPlugins {
         return @($PluginName)
     }
 
-    return @("powerbi", "fabric", "devops", "skill-creator", "spec-lifecycle")
+    return @("powerbi", "fabric", "devops", "skill-creator", "spec-lifecycle", "agent-grounding")
 }
 
 function Get-CodexRoot {
@@ -191,7 +191,7 @@ function Test-SourceCatalog {
     if (-not (Test-Path $marketplacePath)) { throw "Marketplace catalog not found: $marketplacePath" }
     $marketplace = Get-Content $marketplacePath -Raw | ConvertFrom-Json
     $catalogNames = @($marketplace.plugins | ForEach-Object { $_.name })
-    $expectedNames = @("powerbi", "fabric", "devops", "skill-creator", "spec-lifecycle")
+    $expectedNames = @("powerbi", "fabric", "devops", "skill-creator", "spec-lifecycle", "agent-grounding")
     if (@(Compare-Object $expectedNames $catalogNames -ErrorAction SilentlyContinue).Count -gt 0) {
         throw "Marketplace catalog must declare exactly the supported plugins: $($expectedNames -join ', ')"
     }
@@ -355,6 +355,8 @@ function Install-CodexProjection {
         skills = $skills; agents = $agents; mcp_sources = $mcp
         policy = "Only this manifest and listed projections are installer-owned; unknown Codex assets are preserved unless -Force explicitly replaces a colliding skill, in which case it is backed up."
     }
+    $priorManifest = Read-GroundingManifest -ManifestPath (Join-Path $codexRoot "powerbi-agentic-plugins.manifest.json")
+    if ($priorManifest -and $priorManifest.PSObject.Properties['grounding']) { $manifest['grounding'] = $priorManifest.grounding }
     $manifest | ConvertTo-Json -Depth 10 | Set-Content (Join-Path $codexRoot "powerbi-agentic-plugins.manifest.json") -Encoding UTF8
     Write-Success "Codex projection installed: $skillsRoot ($($skills.Count) skills, $($agents.Count) agents)"
     return [PSCustomObject]@{ Root=$codexRoot; Backup=$backupPath; Manifest=$manifest }
@@ -961,6 +963,55 @@ function Test-CopilotProfileMcpConflicts {
     return @($findings)
 }
 
+#region Grounding delivery (Codex and Copilot instruction files)
+
+function Get-GroundingHarnessPaths {
+    param([Parameter(Mandatory)][ValidateSet('Codex', 'Copilot')][string]$Harness)
+    if ($Harness -eq 'Codex') {
+        return [PSCustomObject]@{
+            File = (Get-CodexInstructionPath)
+            Manifest = (Join-Path (Get-CodexRoot) 'powerbi-agentic-plugins.manifest.json')
+            Backups = (Join-Path (Get-CodexRoot) 'backups')
+        }
+    }
+    return [PSCustomObject]@{
+        File = (Get-CopilotInstructionPath)
+        Manifest = (Join-Path (Get-CopilotHomePath) 'powerbi-agentic-plugins.manifest.json')
+        Backups = (Join-Path (Get-CopilotHomePath) 'backups')
+    }
+}
+
+# Fails before any harness change when the grounding markers in the instruction file are malformed.
+function Test-HarnessGroundingPreflight {
+    param([string]$Harness, [string[]]$Plugins)
+    if ($Plugins -notcontains 'agent-grounding') { return }
+    $paths = Get-GroundingHarnessPaths -Harness $Harness
+    if (-not (Test-Path -LiteralPath $paths.File -PathType Leaf)) { return }
+    $block = Find-GroundingBlock -Text ([IO.File]::ReadAllText($paths.File))
+    if ($block.State -eq 'Malformed') { throw "$Harness instruction file has malformed grounding markers ($($block.Reason)); fix or remove them in $($paths.File), then re-run. Nothing was changed." }
+}
+
+function Install-HarnessGrounding {
+    param([string]$Harness, [string]$RepositoryPath, [string[]]$Plugins, [bool]$Force)
+    if ($Plugins -notcontains 'agent-grounding') {
+        return [PSCustomObject]@{ Harness = $Harness; Status = 'NotSelected'; Text = 'not selected (agent-grounding plugin not installed)'; Backup = $null }
+    }
+    $paths = Get-GroundingHarnessPaths -Harness $Harness
+    $content = Get-GroundingSourceText -RepositoryPath $RepositoryPath
+    $result = Install-GroundingBlock -FilePath $paths.File -Content $content -ManifestPath $paths.Manifest -BackupRoot $paths.Backups -Harness $Harness -Force:$Force
+    $text = switch ($result.Status) {
+        'Created'   { "instructions only, not enforced: block added to $($result.File)" }
+        'Updated'   { "instructions only, not enforced: block updated in $($result.File)" }
+        'Unchanged' { "instructions only, not enforced: block already current in $($result.File)" }
+        'Conflict'  { "instructions only, not enforced: CONFLICT, block in $($result.File) was edited by hand and left unchanged (re-run with -Force to replace it)" }
+    }
+    if ($result.Status -eq 'Conflict') { Write-Warning-Custom $result.Detail }
+    else { Write-Success "$Harness grounding block ($($result.Status.ToLowerInvariant())): $($result.File)" }
+    return [PSCustomObject]@{ Harness = $Harness; Status = $result.Status; Text = $text; Backup = $result.Backup }
+}
+
+#endregion
+
 #region Claude Code target
 
 $Script:ClaudeMarketplaceName = 'powerbi-agentic-plugins-claude'
@@ -1042,6 +1093,8 @@ function Install-ClaudeProjection {
         marketplace_root = $marketplaceRoot; plugins = @($projection.Plugins); agents = @($projection.Agents); mcp = @($projection.Mcp)
         policy = "Only this manifest and the generated marketplace folder are installer-owned. Credentials are never written."
     }
+    $priorManifest = Read-GroundingManifest -ManifestPath $manifestPath
+    if ($priorManifest -and $priorManifest.PSObject.Properties['legacy_claude_md_block']) { $manifest['legacy_claude_md_block'] = $priorManifest.legacy_claude_md_block }
     $manifest | ConvertTo-Json -Depth 10 | Set-Content $manifestPath -Encoding UTF8
 
     Test-ClaudeDuplicateInstalls -Plugins $Plugins
@@ -1065,7 +1118,19 @@ function Install-ClaudeProjection {
         Write-Success "Claude plugin installed: $plugin@$Script:ClaudeMarketplaceName"
     }
     Write-Success "Claude projection installed: $marketplaceRoot ($(@($projection.Agents).Count) agents, $(@($projection.Mcp).Count) MCP servers)"
-    return [PSCustomObject]@{ Root = $marketplaceRoot; Backup = $backupPath; Manifest = $manifest }
+
+    # The hand-copied routing block in the user CLAUDE.md is redundant and drifts; remove only that
+    # block, after a backup, and only once the plugins above are installed.
+    $legacy = Remove-LegacyClaudeMdBlock -ClaudeMdPath (Join-Path $configRoot 'CLAUDE.md')
+    if ($legacy.Status -eq 'Removed') {
+        Set-GroundingManifestEntry -ManifestPath $manifestPath -Name 'legacy_claude_md_block' -Value ([PSCustomObject]@{
+            file = $legacy.File; backup = $legacy.Backup; removed_at = (Get-Date).ToUniversalTime().ToString('o')
+        })
+        Write-Success "Removed legacy powerbi-agentic-plugins:start block from $($legacy.File); backup: $($legacy.Backup)"
+    } elseif ($legacy.Status -eq 'Malformed') {
+        Write-Warning-Custom $legacy.Detail
+    }
+    return [PSCustomObject]@{ Root = $marketplaceRoot; Backup = $backupPath; Manifest = $manifest; Legacy = $legacy }
 }
 
 #endregion
@@ -1895,6 +1960,9 @@ try {
     if (-not $repoPath) { throw "Could not locate repository. Provide -RepositoryPath to a valid checkout." }
     $targetPlugins = @(Get-TargetPlugins -PluginName $PluginName)
     Test-SourceCatalog -RepositoryPath $repoPath -Plugins $targetPlugins | Out-Null
+    $groundingModule = Join-Path $repoPath 'scripts\grounding-delivery.ps1'
+    if (-not (Test-Path -LiteralPath $groundingModule)) { $groundingModule = Join-Path $PSScriptRoot 'scripts\grounding-delivery.ps1' }
+    . $groundingModule
     Write-Info "Target: $Target; plugins: $($targetPlugins -join ', '); source: $repoPath"
     $mcpDefinitions = @(Get-ProjectedMcpDefinitions -RepositoryPath $repoPath -Plugins $targetPlugins)
     if ($targetPlugins -contains 'powerbi') {
@@ -1910,11 +1978,13 @@ try {
     $targetResults = @()
     if (@("Codex", "All") -contains $Target) {
         try {
+            Test-HarnessGroundingPreflight -Harness 'Codex' -Plugins $targetPlugins
             $codex = Install-CodexProjection -RepositoryPath $repoPath -Plugins $targetPlugins -Force $Force
             $mcp = Register-CodexMcp -RepositoryPath $repoPath -Plugins $targetPlugins -Force $Force
             Test-McpReadiness -Harness 'Codex' -Definitions $mcpDefinitions -Launcher $McpLauncher | Out-Null
             if ($AllowGitMetadataWrites) { Enable-CodexGitMetadataWrites }
-            $targetResults += [PSCustomObject]@{ Target="Codex"; Status="Ready"; Path=$codex.Root; Plugins=($targetPlugins -join ', '); Skills=(@($codex.Manifest.skills).Count); Agents=(@($codex.Manifest.agents).Count); MCP=($mcp -join ', ') ; Backup=$codex.Backup }
+            $grounding = Install-HarnessGrounding -Harness 'Codex' -RepositoryPath $repoPath -Plugins $targetPlugins -Force $Force
+            $targetResults += [PSCustomObject]@{ Target="Codex"; Status="Ready"; Path=$codex.Root; Plugins=($targetPlugins -join ', '); Skills=(@($codex.Manifest.skills).Count); Agents=(@($codex.Manifest.agents).Count); MCP=($mcp -join ', ') ; Backup=$codex.Backup; Grounding=$grounding.Text; GroundingBackup=$grounding.Backup }
         } catch {
             Write-Error-Custom "Codex failed: $_"
             Write-Info "Recovery: restore the latest backup under $(Join-Path (Get-CodexRoot) 'backups')"
@@ -1924,6 +1994,7 @@ try {
     if (@("Copilot", "All") -contains $Target) {
         try {
             if (-not (Test-Prerequisites)) { throw "Copilot prerequisites are not available." }
+            Test-HarnessGroundingPreflight -Harness 'Copilot' -Plugins $targetPlugins
             $marketplaceName = Get-MarketplaceName -RepositoryPath $repoPath
             $installRoot = Get-InstallRoot -MarketplaceName $marketplaceName
             $discoveryRoot = Get-DiscoveryRoot
@@ -1939,7 +2010,8 @@ try {
             $profileFindings = @(Test-CopilotProfileMcpConflicts -ExpectedDefinitions $mcpDefinitions)
             Test-McpReadiness -Harness 'Copilot' -Definitions $mcpDefinitions -Launcher $McpLauncher | Out-Null
             $profileStatus = if ($profileFindings.Count) { "ready with profile warning(s)" } else { 'ready' }
-            $targetResults += [PSCustomObject]@{ Target="Copilot"; Status="Ready"; Path=$discoveryRoot; Plugins=($targetPlugins -join ', '); Skills='projected'; Agents='projected'; MCP="${profileStatus}: $(($mcpDefinitions.Name -join ', '))"; Backup=$backup }
+            $grounding = Install-HarnessGrounding -Harness 'Copilot' -RepositoryPath $repoPath -Plugins $targetPlugins -Force $Force
+            $targetResults += [PSCustomObject]@{ Target="Copilot"; Status="Ready"; Path=$discoveryRoot; Plugins=($targetPlugins -join ', '); Skills='projected'; Agents='projected'; MCP="${profileStatus}: $(($mcpDefinitions.Name -join ', '))"; Backup=$backup; Grounding=$grounding.Text; GroundingBackup=$grounding.Backup }
         } catch {
             Write-Error-Custom "Copilot failed: $_"
             Write-Info "Recovery: restore the latest backup under $env:USERPROFILE\.copilot\backups"
@@ -1951,7 +2023,10 @@ try {
             . (Join-Path $repoPath 'scripts\claude-projection.ps1')
             $claude = Install-ClaudeProjection -RepositoryPath $repoPath -Plugins $targetPlugins -Force $Force
             Test-McpReadiness -Harness 'Claude' -Definitions $mcpDefinitions -Launcher $McpLauncher | Out-Null
-            $targetResults += [PSCustomObject]@{ Target="Claude"; Status="Ready"; Path=$claude.Root; Plugins=($targetPlugins -join ', '); Skills='projected'; Agents=(@($claude.Manifest.agents).Count); MCP=(@($claude.Manifest.mcp) -join ', '); Backup=$claude.Backup }
+            $groundingText = if ($targetPlugins -contains 'agent-grounding') {
+                "delivered by hook (SessionStart hooks: grounding-context, lessons-check). Hooks guarantee delivery, not compliance. To disable: claude plugin disable agent-grounding@$Script:ClaudeMarketplaceName"
+            } else { 'not selected (agent-grounding plugin not installed)' }
+            $targetResults += [PSCustomObject]@{ Target="Claude"; Status="Ready"; Path=$claude.Root; Plugins=($targetPlugins -join ', '); Skills='projected'; Agents=(@($claude.Manifest.agents).Count); MCP=(@($claude.Manifest.mcp) -join ', '); Backup=$claude.Backup; Grounding=$groundingText; LegacyBlock=$claude.Legacy }
         } catch {
             Write-Error-Custom "Claude failed: $_"
             Write-Info "Recovery: restore the latest backup under $(Join-Path (Get-ClaudeConfigRoot) 'backups')"
@@ -1973,6 +2048,12 @@ try {
     foreach ($result in $targetResults) {
         Write-Info "$($result.Target): plugins=$($result.Plugins); skills=$($result.Skills); agents=$($result.Agents); MCP=$($result.MCP)"
         if ($result.Backup) { Write-Info "$($result.Target) backup: $($result.Backup)" }
+        if ($result.Grounding) { Write-Info "$($result.Target) grounding rules: $($result.Grounding)" }
+        if ($result.PSObject.Properties['GroundingBackup'] -and $result.GroundingBackup) { Write-Info "$($result.Target) instruction file backup: $($result.GroundingBackup)" }
+        if ($result.PSObject.Properties['LegacyBlock'] -and $result.LegacyBlock) {
+            if ($result.LegacyBlock.Status -eq 'Removed') { Write-Info "Claude: removed the legacy powerbi-agentic-plugins:start block from $($result.LegacyBlock.File); backup: $($result.LegacyBlock.Backup)" }
+            elseif ($result.LegacyBlock.Status -eq 'Malformed') { Write-Info "Claude: legacy powerbi-agentic-plugins:start block found with malformed markers; $($result.LegacyBlock.File) was not changed." }
+        }
     }
     Write-Info "Restart the selected harness(es) to discover the projection. Verify Codex with scripts\validate-codex-projection.ps1, Copilot with copilot plugin list, or Claude with claude plugin list."
     if ($Target -eq "All" -and $targetResults.Count -lt 3) { exit 1 }
