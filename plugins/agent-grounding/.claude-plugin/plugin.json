@@ -1,0 +1,5 @@
+{
+  "name": "agent-grounding",
+  "version": "0.1.1",
+  "description": "Grounding rules for development behaviour and answer verification, delivered at session start, plus a project-scoped lessons loop with an approval-gated prune skill."
+}

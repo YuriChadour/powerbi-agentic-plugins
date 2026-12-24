@@ -14,6 +14,10 @@ if ($source -notmatch '\[ValidateSet\("Codex", "Copilot", "Claude", "All"\)\]') 
 if ($source -notmatch 'targetResults\.Count -lt 3') { throw 'All must require three target results.' }
 if ($source -notmatch 'Install-ClaudeProjection') { throw 'Claude install is missing.' }
 if (-not (Test-Path (Join-Path $repo 'scripts\claude-projection.ps1'))) { throw 'Claude projection helpers are missing.' }
+foreach ($grounding in @('scripts\grounding-delivery.ps1', 'scripts\validate-grounding-delivery.ps1', 'scripts\test-grounding-delivery.ps1', 'plugins\agent-grounding\assets\grounding-rules.md', 'plugins\agent-grounding\assets\shared-lessons.md', 'plugins\agent-grounding\hooks\hooks.json')) {
+    if (-not (Test-Path (Join-Path $repo $grounding))) { throw "Grounding delivery file is missing: $grounding" }
+}
+if ($source -notmatch 'Install-HarnessGrounding' -or $source -notmatch 'Remove-LegacyClaudeMdBlock') { throw 'Grounding delivery is not wired into setup.' }
 if ($source -notmatch 'Test-CopilotDestinations') { throw 'Copilot collision preflight is missing.' }
 if ($source -notmatch 'Test-CodexCapabilities') { throw 'Codex capability checks are missing.' }
 if ($source -notmatch 'Remove-OldInstallerBackups') { throw 'Installer backup retention cleanup is missing.' }
@@ -45,9 +49,11 @@ function Invoke-IsolatedSetup {
     )
     $oldProfile = $env:USERPROFILE
     $oldClaudeConfig = $env:CLAUDE_CONFIG_DIR
+    $oldCodexHome = $env:CODEX_HOME; $oldCopilotHome = $env:COPILOT_HOME
     try {
         $env:USERPROFILE = $Profile
         $env:CLAUDE_CONFIG_DIR = $null   # keep the Claude target inside the disposable profile
+        $env:CODEX_HOME = $null; $env:COPILOT_HOME = $null   # and the Codex and Copilot instruction files
         & $setup @Arguments
         return $LASTEXITCODE
     } catch {
@@ -58,6 +64,24 @@ function Invoke-IsolatedSetup {
     } finally {
         $env:USERPROFILE = $oldProfile
         $env:CLAUDE_CONFIG_DIR = $oldClaudeConfig
+        $env:CODEX_HOME = $oldCodexHome; $env:COPILOT_HOME = $oldCopilotHome
+    }
+}
+
+function Invoke-IsolatedSetupCaptured {
+    # Same isolation as Invoke-IsolatedSetup, but also returns the setup output for wording checks.
+    param([string]$Profile, [hashtable]$Arguments)
+    $oldProfile = $env:USERPROFILE; $oldClaudeConfig = $env:CLAUDE_CONFIG_DIR
+    $oldCodexHome = $env:CODEX_HOME; $oldCopilotHome = $env:COPILOT_HOME
+    try {
+        $env:USERPROFILE = $Profile; $env:CLAUDE_CONFIG_DIR = $null; $env:CODEX_HOME = $null; $env:COPILOT_HOME = $null
+        $output = (& $setup @Arguments 6>&1 | Out-String)
+        return [PSCustomObject]@{ Code = $LASTEXITCODE; Output = $output }
+    } catch {
+        return [PSCustomObject]@{ Code = 1; Output = "$_" }
+    } finally {
+        $env:USERPROFILE = $oldProfile; $env:CLAUDE_CONFIG_DIR = $oldClaudeConfig
+        $env:CODEX_HOME = $oldCodexHome; $env:COPILOT_HOME = $oldCopilotHome
     }
 }
 
@@ -485,6 +509,128 @@ try {
         $env:PATH = $oldPath
     }
     Write-Output 'Missing claude CLI behavior OK.'
+
+    # --- Grounding delivery (agent-grounding) across all three harnesses --------------------------
+    . (Join-Path $repo 'scripts\grounding-delivery.ps1')
+    $groundingSource = Get-GroundingSourceText -RepositoryPath $repo
+    $groundingHash = Get-GroundingTextHash -NormalizedText $groundingSource
+    $legacyText = "<!-- powerbi-agentic-plugins:start -->`nlegacy routing text`n<!-- powerbi-agentic-plugins:end -->"
+    $gProfile = New-TestProfile; $profiles += $gProfile
+    New-Item -ItemType Directory -Path (Join-Path $gProfile '.claude'), (Join-Path $gProfile '.codex'), (Join-Path $gProfile '.copilot') -Force | Out-Null
+    $gClaudeMd = Join-Path $gProfile '.claude\CLAUDE.md'
+    $gCodexMd = Join-Path $gProfile '.codex\AGENTS.md'
+    $gCopilotMd = Join-Path $gProfile '.copilot\copilot-instructions.md'
+    $utf8 = New-Object System.Text.UTF8Encoding($false)
+    [IO.File]::WriteAllText($gClaudeMd, "# My Claude notes`n$legacyText`nKeep this Claude line.`n", $utf8)
+    [IO.File]::WriteAllText($gCodexMd, "# My Codex notes`nKeep this Codex line.`n", $utf8)
+    [IO.File]::WriteAllText($gCopilotMd, "# My Copilot notes`nKeep this Copilot line.`n", $utf8)
+    $gArgs = @{ RepositoryPath=$repo; Target='All'; PluginName='agent-grounding'; SkipCopilotCLI=$true; SkipVSCode=$true; McpLauncher=$fakeMcpLauncher; ClaudeCli=$fakeClaudeCli }
+    $run = Invoke-IsolatedSetupCaptured -Profile $gProfile -Arguments $gArgs
+    if ($run.Code -ne 0) { throw "Grounding All install failed.`n$($run.Output)" }
+    foreach ($pair in @(@('Codex', $gCodexMd, 'Keep this Codex line.'), @('Copilot', $gCopilotMd, 'Keep this Copilot line.'))) {
+        if ((Test-GroundingBlockParity -FilePath $pair[1] -Content $groundingSource).Status -ne 'PASS') { throw "$($pair[0]) grounding block is missing or differs from the source." }
+        if (-not (Get-Content $pair[1] -Raw).Contains($pair[2])) { throw "$($pair[0]) grounding install removed user content." }
+    }
+    $claudeText = Get-Content $gClaudeMd -Raw
+    if ($claudeText.Contains('powerbi-agentic-plugins:start') -or $claudeText.Contains('legacy routing text')) { throw 'Legacy CLAUDE.md block was not removed.' }
+    if (-not $claudeText.Contains('# My Claude notes') -or -not $claudeText.Contains('Keep this Claude line.')) { throw 'Legacy block removal changed user content in CLAUDE.md.' }
+    if ($claudeText -match 'BEGIN powerbi-agentic-plugins: grounding' -or $claudeText.Contains('# Agent grounding rules')) { throw 'Claude target added grounding text to the user CLAUDE.md.' }
+    $legacyBackup = @(Get-ChildItem (Join-Path $gProfile '.claude') -Filter 'CLAUDE.md.before-legacy-block-removal-*.bak')
+    if ($legacyBackup.Count -ne 1 -or -not (Get-Content $legacyBackup[0].FullName -Raw).Contains('legacy routing text')) { throw 'Legacy block removal did not leave exactly one backup holding the original.' }
+    $gClaudeManifest = Get-Content (Join-Path $gProfile '.claude\powerbi-agentic-plugins.manifest.json') -Raw | ConvertFrom-Json
+    if ($gClaudeManifest.legacy_claude_md_block.backup -ne $legacyBackup[0].FullName) { throw 'Claude manifest does not record the legacy block backup.' }
+    $gCodexManifest = Get-Content (Join-Path $gProfile '.codex\powerbi-agentic-plugins.manifest.json') -Raw | ConvertFrom-Json
+    if ($gCodexManifest.grounding.codex.sha256 -ne $groundingHash) { throw 'Codex manifest does not record the grounding block hash.' }
+    $gCopilotManifest = Get-Content (Join-Path $gProfile '.copilot\powerbi-agentic-plugins.manifest.json') -Raw | ConvertFrom-Json
+    if ($gCopilotManifest.grounding.copilot.sha256 -ne $groundingHash) { throw 'Copilot manifest does not record the grounding block hash.' }
+    if ($run.Output -notmatch 'Claude grounding rules: delivered by hook') { throw 'Claude summary does not say grounding is delivered by hook.' }
+    if ($run.Output -notmatch 'Claude grounding rules:.*guarantee delivery, not compliance.*claude plugin disable agent-grounding@') { throw 'Claude summary does not say hooks guarantee delivery only, or how to disable them.' }
+    foreach ($harnessName in @('Codex', 'Copilot')) {
+        if ($run.Output -notmatch "$harnessName grounding rules: instructions only, not enforced") { throw "$harnessName summary does not say instructions only, not enforced." }
+    }
+    if ($run.Output -match '(?<!not )enforced') { throw 'A setup summary describes grounding compliance as enforced.' }
+    if ($run.Output -notmatch 'removed the legacy powerbi-agentic-plugins:start block' -or $run.Output -notmatch [regex]::Escape($legacyBackup[0].FullName)) { throw 'Summary does not state the legacy block removal and backup path.' }
+    Write-Output 'Grounding delivery install (Codex, Copilot, Claude) OK.'
+
+    # Read-only validation: PASS for installed harnesses, never a silent skip.
+    $validation = & (Join-Path $repo 'scripts\validate-grounding-delivery.ps1') -RepositoryPath $repo -CodexRoot (Join-Path $gProfile '.codex') -CopilotRoot (Join-Path $gProfile '.copilot') -ClaudeRoot (Join-Path $gProfile '.claude') | Out-String
+    if ($LASTEXITCODE -ne 0 -or $validation -notmatch 'PASS Codex' -or $validation -notmatch 'PASS Copilot' -or $validation -notmatch 'PASS Claude') { throw "Grounding validation did not pass on the installed profile.`n$validation" }
+    $emptyProfile = New-TestProfile; $profiles += $emptyProfile
+    $validation = & (Join-Path $repo 'scripts\validate-grounding-delivery.ps1') -RepositoryPath $repo -CodexRoot (Join-Path $emptyProfile '.codex') -CopilotRoot (Join-Path $emptyProfile '.copilot') -ClaudeRoot (Join-Path $emptyProfile '.claude') | Out-String
+    if ($validation -notmatch 'NOT VERIFIED Codex' -or $validation -notmatch 'NOT VERIFIED Copilot' -or $validation -notmatch 'NOT VERIFIED Claude' -or $validation -match 'PASS (Codex|Copilot|Claude)') { throw "Grounding validation did not report NOT VERIFIED for harnesses that are not installed.`n$validation" }
+    Write-Output 'Grounding validation PASS / NOT VERIFIED reporting OK.'
+
+    # Re-run with -Force: no change and no new instruction-file backup.
+    $codexBefore = Get-Content $gCodexMd -Raw; $copilotBefore = Get-Content $gCopilotMd -Raw
+    $instructionBackupsBefore = @(Get-ChildItem $gProfile -Recurse -File -Filter '*.bak' -ErrorAction SilentlyContinue).Count
+    $run = Invoke-IsolatedSetupCaptured -Profile $gProfile -Arguments ($gArgs + @{ Force = $true })
+    if ($run.Code -ne 0) { throw "Grounding forced re-run failed.`n$($run.Output)" }
+    if ((Get-Content $gCodexMd -Raw) -ne $codexBefore -or (Get-Content $gCopilotMd -Raw) -ne $copilotBefore) { throw 'Re-run changed an unchanged grounding block.' }
+    if (@(Get-ChildItem $gProfile -Recurse -File -Filter '*.bak' -ErrorAction SilentlyContinue).Count -ne $instructionBackupsBefore) { throw 'Re-run created a new instruction-file backup.' }
+    if (@(Get-ChildItem (Join-Path $gProfile '.claude') -Filter 'CLAUDE.md.before-legacy-block-removal-*.bak').Count -ne 1) { throw 'Re-run created another legacy block backup although no block remained.' }
+    if ((Get-Content (Join-Path $gProfile '.codex\powerbi-agentic-plugins.manifest.json') -Raw | ConvertFrom-Json).grounding.codex.sha256 -ne $groundingHash) { throw 'Forced Codex install lost the grounding manifest entry.' }
+    if ((Get-Content (Join-Path $gProfile '.claude\powerbi-agentic-plugins.manifest.json') -Raw | ConvertFrom-Json).legacy_claude_md_block.backup -ne $legacyBackup[0].FullName) { throw 'Forced Claude install lost the legacy removal record.' }
+    Write-Output 'Grounding idempotent re-run OK.'
+
+    # Block present but not owned (no recorded hash, content differs): conflict, file unchanged, setup completes.
+    # Re-running an installed harness needs -Force, and -Force replaces an edited block after a backup.
+    $conflictProfile = New-TestProfile; $profiles += $conflictProfile
+    New-Item -ItemType Directory -Path (Join-Path $conflictProfile '.codex') -Force | Out-Null
+    $conflictMd = Join-Path $conflictProfile '.codex\AGENTS.md'
+    $foreign = "# Mine`n$($Script:GroundingBeginMarker)`nA block someone pasted by hand.`n$($Script:GroundingEndMarker)`n"
+    [IO.File]::WriteAllText($conflictMd, $foreign, $utf8)
+    $run = Invoke-IsolatedSetupCaptured -Profile $conflictProfile -Arguments @{ RepositoryPath=$repo; Target='Codex'; PluginName='agent-grounding'; McpLauncher=$fakeMcpLauncher }
+    if ($run.Code -ne 0) { throw "Codex install with an unowned grounding block failed.`n$($run.Output)" }
+    if ((Get-Content $conflictMd -Raw) -ne $foreign) { throw 'An unowned grounding block was overwritten without -Force.' }
+    if ($run.Output -notmatch 'CONFLICT') { throw 'An unowned grounding block was not reported as a conflict.' }
+    $run = Invoke-IsolatedSetupCaptured -Profile $conflictProfile -Arguments @{ RepositoryPath=$repo; Target='Codex'; PluginName='agent-grounding'; McpLauncher=$fakeMcpLauncher; Force=$true }
+    if ((Test-GroundingBlockParity -FilePath $conflictMd -Content $groundingSource).Status -ne 'PASS' -or -not (Get-Content $conflictMd -Raw).StartsWith('# Mine')) { throw '-Force did not replace the unowned grounding block.' }
+    if (-not @(Get-ChildItem $conflictProfile -Recurse -File -Filter 'AGENTS.md.bak' -ErrorAction SilentlyContinue | Where-Object { (Get-Content $_.FullName -Raw).Contains('pasted by hand') }).Count) { throw '-Force replaced the unowned block without a backup.' }
+    Write-Output 'Grounding conflict reporting OK.'
+
+    # Unselected harnesses are not written; the Claude target adds nothing to user CLAUDE.md.
+    $codexOnly = New-TestProfile; $profiles += $codexOnly
+    New-Item -ItemType Directory -Path (Join-Path $codexOnly '.claude'), (Join-Path $codexOnly '.copilot') -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $codexOnly '.claude\CLAUDE.md'), "# Untouched`n$legacyText`n", $utf8)
+    [IO.File]::WriteAllText((Join-Path $codexOnly '.copilot\copilot-instructions.md'), "# Untouched copilot`n", $utf8)
+    $before = @((Get-ChildItem $codexOnly -Recurse -File | Where-Object { $_.FullName -notmatch '\\\.codex\\' } | ForEach-Object { "$($_.FullName)|$((Get-FileHash $_.FullName).Hash)" }))
+    $code = Invoke-IsolatedSetup -Profile $codexOnly -Arguments @{ RepositoryPath=$repo; Target='Codex'; PluginName='agent-grounding'; McpLauncher=$fakeMcpLauncher }
+    if ($code -ne 0) { throw 'Codex-only grounding install failed.' }
+    $after = @((Get-ChildItem $codexOnly -Recurse -File | Where-Object { $_.FullName -notmatch '\\\.codex\\' } | ForEach-Object { "$($_.FullName)|$((Get-FileHash $_.FullName).Hash)" }))
+    if (($before -join "`n") -ne ($after -join "`n")) { throw 'Codex-only setup wrote Claude or Copilot files.' }
+    if ((Test-GroundingBlockParity -FilePath (Join-Path $codexOnly '.codex\AGENTS.md') -Content $groundingSource).Status -ne 'PASS') { throw 'Codex-only setup did not write the Codex block.' }
+    $claudeOnly = New-TestProfile; $profiles += $claudeOnly
+    New-Item -ItemType Directory -Path (Join-Path $claudeOnly '.claude') -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $claudeOnly '.claude\CLAUDE.md'), "# Mine`nNo legacy block here.`n", $utf8)
+    $code = Invoke-IsolatedSetup -Profile $claudeOnly -Arguments @{ RepositoryPath=$repo; Target='Claude'; PluginName='agent-grounding'; McpLauncher=$fakeMcpLauncher; ClaudeCli=$fakeClaudeCli }
+    if ($code -ne 0) { throw 'Claude-only grounding install failed.' }
+    if ((Get-Content (Join-Path $claudeOnly '.claude\CLAUDE.md') -Raw) -ne "# Mine`nNo legacy block here.`n") { throw 'Claude target changed CLAUDE.md that has no legacy block.' }
+    if (@(Get-ChildItem (Join-Path $claudeOnly '.claude') -Filter '*.bak').Count) { throw 'Claude target made a backup although there was no legacy block.' }
+    if ((Test-Path (Join-Path $claudeOnly '.codex')) -or (Test-Path (Join-Path $claudeOnly '.copilot'))) { throw 'Claude-only setup touched Codex or Copilot state.' }
+    Write-Output 'Grounding unselected-harness and no-legacy-block behavior OK.'
+
+    # Malformed legacy markers: reported, file unchanged. Malformed grounding markers: setup fails before writing.
+    $badLegacy = New-TestProfile; $profiles += $badLegacy
+    New-Item -ItemType Directory -Path (Join-Path $badLegacy '.claude') -Force | Out-Null
+    $badText = "# Mine`n<!-- powerbi-agentic-plugins:start -->`nno end marker`n"
+    [IO.File]::WriteAllText((Join-Path $badLegacy '.claude\CLAUDE.md'), $badText, $utf8)
+    $run = Invoke-IsolatedSetupCaptured -Profile $badLegacy -Arguments @{ RepositoryPath=$repo; Target='Claude'; PluginName='agent-grounding'; McpLauncher=$fakeMcpLauncher; ClaudeCli=$fakeClaudeCli }
+    if ((Get-Content (Join-Path $badLegacy '.claude\CLAUDE.md') -Raw) -ne $badText -or @(Get-ChildItem (Join-Path $badLegacy '.claude') -Filter '*.bak').Count) { throw 'Malformed legacy markers modified CLAUDE.md or created a backup.' }
+    if ($run.Output -notmatch 'malformed markers') { throw 'Malformed legacy markers were not reported.' }
+    $badGrounding = New-TestProfile; $profiles += $badGrounding
+    New-Item -ItemType Directory -Path (Join-Path $badGrounding '.codex') -Force | Out-Null
+    $badBlock = "# Mine`n<!-- BEGIN powerbi-agentic-plugins: grounding -->`nhalf a block`n"
+    [IO.File]::WriteAllText((Join-Path $badGrounding '.codex\AGENTS.md'), $badBlock, $utf8)
+    $code = Invoke-IsolatedSetup -Profile $badGrounding -Arguments @{ RepositoryPath=$repo; Target='Codex'; PluginName='agent-grounding'; McpLauncher=$fakeMcpLauncher }
+    if ($code -eq 0) { throw 'Malformed grounding markers did not fail setup.' }
+    if ((Get-Content (Join-Path $badGrounding '.codex\AGENTS.md') -Raw) -ne $badBlock) { throw 'Malformed grounding markers were modified.' }
+    if (Test-Path (Join-Path $badGrounding '.codex\skills')) { throw 'Malformed grounding markers did not stop the Codex install before it wrote anything.' }
+    Write-Output 'Grounding malformed-marker handling OK.'
+
+    # Fixture tests for the block writer, the legacy remover and the negative fixtures.
+    & (Join-Path $repo 'scripts\test-grounding-delivery.ps1') -RepositoryPath $repo | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'scripts\test-grounding-delivery.ps1 failed.' }
+    Write-Output 'Grounding delivery tests OK.'
 } finally {
     Remove-Item Env:\CLAUDE_STUB_LOG -ErrorAction SilentlyContinue
     foreach ($profile in $profiles) {

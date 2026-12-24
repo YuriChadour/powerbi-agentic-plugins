@@ -189,3 +189,38 @@ function New-ClaudeProjection {
     Write-ClaudeFile -Path $existingPath -Content ($marketplace | ConvertTo-Json -Depth 20)
     return [PSCustomObject]@{ Root = $Destination; Plugins = $listed; Agents = $agents; Mcp = $mcp }
 }
+
+# --- agent-grounding hook safety (offline, non-blocking hooks) ---------------------------------
+# Returns one finding string per network API call found in the hook scripts of a plugin. Comments
+# are stripped first, so a URL that only appears in a comment does not fail the check.
+function Get-HookNetworkFindings {
+    param([Parameter(Mandatory)][string]$HooksDirectory)
+
+    $patterns = @(
+        @{ Name = 'fetch(';              Regex = '\bfetch\s*\(' },
+        @{ Name = 'XMLHttpRequest';      Regex = '\bXMLHttpRequest\b' },
+        @{ Name = 'WebSocket';           Regex = '\bWebSocket\b' },
+        @{ Name = "require('http')";     Regex = '(?:require\s*\(|from\s+|import\s*\()\s*[''"](?:node:)?(?:http|https|http2)[''"]' },
+        @{ Name = 'socket module';       Regex = '(?:require\s*\(|from\s+|import\s*\()\s*[''"](?:node:)?(?:net|tls|dgram|dns)[''"]' },
+        @{ Name = 'curl/wget';           Regex = '\b(?:curl|wget)(?:\.exe)?\b' },
+        @{ Name = 'Invoke-WebRequest';   Regex = 'Invoke-WebRequest|\biwr\b' },
+        @{ Name = 'Invoke-RestMethod';   Regex = 'Invoke-RestMethod|\birm\b' }
+    )
+    $findings = New-Object System.Collections.ArrayList
+    foreach ($file in @(Get-ChildItem -LiteralPath $HooksDirectory -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.cjs', '.js', '.mjs', '.ps1', '.sh' })) {
+        $code = [IO.File]::ReadAllText($file.FullName)
+        if ($file.Extension -eq '.ps1') {
+            $code = [regex]::Replace($code, '(?s)<#.*?#>', '')
+            $code = [regex]::Replace($code, '(?m)(?<![''"\w])#.*$', '')
+        } elseif ($file.Extension -eq '.sh') {
+            $code = [regex]::Replace($code, '(?m)(?<![''"\w$])#.*$', '')
+        } else {
+            $code = [regex]::Replace($code, '(?s)/\*.*?\*/', '')
+            $code = [regex]::Replace($code, '(?m)(?<![:''"\w])//.*$', '')
+        }
+        foreach ($p in $patterns) {
+            if ([regex]::IsMatch($code, $p.Regex)) { [void]$findings.Add("$($file.Name): network API '$($p.Name)'") }
+        }
+    }
+    return @($findings)
+}

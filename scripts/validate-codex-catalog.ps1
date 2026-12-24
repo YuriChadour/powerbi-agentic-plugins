@@ -7,7 +7,7 @@
 param([string]$RepositoryPath = (Split-Path $PSScriptRoot -Parent))
 
 $ErrorActionPreference = 'Stop'
-$expected = @('powerbi', 'fabric', 'devops', 'skill-creator', 'spec-lifecycle')
+$expected = @('powerbi', 'fabric', 'devops', 'skill-creator', 'spec-lifecycle', 'agent-grounding')
 $marketplace = Get-Content (Join-Path $RepositoryPath '.claude-plugin\marketplace.json') -Raw | ConvertFrom-Json
 $declared = @($marketplace.plugins | ForEach-Object { $_.name })
 if (@(Compare-Object $expected $declared).Count) { throw 'Marketplace and supported plugin catalog differ.' }

@@ -15,17 +15,18 @@ param(
     [ValidateSet('Projected', 'Source')][string]$Mode = 'Projected',
     [string]$ProjectionRoot,
     [switch]$Live,
-    [string[]]$Plugins = @('powerbi', 'fabric', 'devops', 'spec-lifecycle')
+    [string[]]$Plugins = @('powerbi', 'fabric', 'devops', 'spec-lifecycle', 'agent-grounding')
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'claude-projection.ps1')
+. (Join-Path $PSScriptRoot 'grounding-delivery.ps1')
 
 $results = [ordered]@{}
 foreach ($plugin in $Plugins) {
-    $results[$plugin] = [PSCustomObject]@{ Plugin = $plugin; Skills = 'PASS'; Agents = 'PASS'; Mcp = 'PASS'; Live = 'NOT VERIFIED'; Findings = (New-Object System.Collections.ArrayList) }
+    $results[$plugin] = [PSCustomObject]@{ Plugin = $plugin; Skills = 'PASS'; Agents = 'PASS'; Mcp = 'PASS'; Grounding = $(if ($plugin -eq 'agent-grounding') { 'PASS' } else { 'n/a' }); Live = 'NOT VERIFIED'; Findings = (New-Object System.Collections.ArrayList) }
 }
 function Add-Finding {
-    param($Plugin, [ValidateSet('Skills', 'Agents', 'Mcp', 'Live')][string]$Area, [string]$Message)
+    param($Plugin, [ValidateSet('Skills', 'Agents', 'Mcp', 'Grounding', 'Live')][string]$Area, [string]$Message)
     $results[$Plugin].$Area = 'FAIL'
     [void]$results[$Plugin].Findings.Add("[$Area] $Message")
 }
@@ -100,6 +101,100 @@ try {
             }
         }
 
+        # --- Grounding delivery (agent-grounding only) -------------------------------------
+        if ($plugin -eq 'agent-grounding') {
+            $groundingRoot = Join-Path $agentRoot $plugin
+            $hooksDir = Join-Path $groundingRoot 'hooks'
+
+            # Hooks parse, and exactly the two documented SessionStart hooks exist.
+            $hooksFile = Join-Path $hooksDir 'hooks.json'
+            $hookScripts = @()
+            if (-not (Test-Path -LiteralPath $hooksFile)) { Add-Finding $plugin Grounding 'hooks/hooks.json is missing' }
+            else {
+                try {
+                    $hooksJson = Get-Content $hooksFile -Raw | ConvertFrom-Json
+                    $events = @($hooksJson.hooks.PSObject.Properties.Name)
+                    if (@($events | Where-Object { $_ -ne 'SessionStart' }).Count) { Add-Finding $plugin Grounding "hooks.json declares events other than SessionStart: $($events -join ', ')" }
+                    $commands = @($hooksJson.hooks.SessionStart | ForEach-Object { $_.hooks } | ForEach-Object { $_ })
+                    if ($commands.Count -ne 2) { Add-Finding $plugin Grounding "hooks.json must declare exactly two SessionStart hooks (found $($commands.Count))" }
+                    foreach ($expectedScript in @('grounding-context.cjs', 'lessons-check.cjs')) {
+                        if (-not @($commands | Where-Object { [string]$_.command -like "*$expectedScript*" }).Count) { Add-Finding $plugin Grounding "hooks.json has no hook running $expectedScript" }
+                        if (-not (Test-Path -LiteralPath (Join-Path $hooksDir $expectedScript))) { Add-Finding $plugin Grounding "hook script missing: hooks/$expectedScript" }
+                    }
+                    foreach ($command in $commands) {
+                        if (-not $command.timeout) { Add-Finding $plugin Grounding "hook has no timeout: $($command.command)" }
+                    }
+                } catch { Add-Finding $plugin Grounding "hooks/hooks.json does not parse: $_" }
+            }
+
+            # Hooks stay offline and non-blocking: no network API calls (comments are ignored).
+            foreach ($finding in @(Get-HookNetworkFindings -HooksDirectory $hooksDir)) { Add-Finding $plugin Grounding "hook safety: $finding" }
+            foreach ($script in @(Get-ChildItem -LiteralPath $hooksDir -File -Filter '*.cjs' -ErrorAction SilentlyContinue)) {
+                if ([IO.File]::ReadAllText($script.FullName) -notmatch 'process\.exit\(0\)') { Add-Finding $plugin Grounding "hook safety: $($script.Name) does not exit 0 on every path" }
+            }
+
+            # Excluded third-party or network pieces must not be bundled.
+            foreach ($forbidden in @(Get-ChildItem -LiteralPath $groundingRoot -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '(?i)changelog|^es\.exe$|claude-hud' })) {
+                Add-Finding $plugin Grounding "excluded component present: $($forbidden.FullName.Substring($groundingRoot.Length + 1))"
+            }
+
+            # Delivery parity: the grounding hook prints the source (rules, then shared lessons when present).
+            $expectedText = $null
+            try { $expectedText = Get-GroundingSourceText -RepositoryPath $RepositoryPath } catch { Add-Finding $plugin Grounding "$_" }
+            $node = Get-Command node -ErrorAction SilentlyContinue
+            if ($expectedText -and -not $node) { $results[$plugin].Grounding = 'NOT VERIFIED' }
+            elseif ($expectedText) {
+                $hookOutput = (& $node.Source (Join-Path $hooksDir 'grounding-context.cjs') 2>&1 | Out-String)
+                if ((ConvertTo-GroundingNormalizedText $hookOutput) -ne $expectedText) { Add-Finding $plugin Grounding 'grounding-context hook output differs from assets/grounding-rules.md (+ shared-lessons.md)' }
+            }
+
+            # Content: length cap, scope, lesson line format, no secret-like text.
+            $rulesFile = Join-Path $RepositoryPath 'plugins\agent-grounding\assets\grounding-rules.md'
+            if (Test-Path -LiteralPath $rulesFile) {
+                $rulesText = [IO.File]::ReadAllText($rulesFile)
+                $lineCount = @($rulesText -split "`r?`n" | Where-Object { $_ -ne '' }).Count
+                if ($lineCount -gt 40) { Add-Finding $plugin Grounding "grounding-rules.md has $lineCount lines (cap 40)" }
+                if ($rulesText -match '(?im)^#+\s.*\b(firm|organi[sz]ation)\b.*\bpolic') { Add-Finding $plugin Grounding 'grounding-rules.md contains a firm or organization policy section' }
+                foreach ($tool in @('powerbi-modeling-mcp', 'fabriciq', 'powerbi-report-author', 'powerbi-desktop', 'dax-test-framework')) {
+                    if ($rulesText -notmatch [regex]::Escape($tool)) { Add-Finding $plugin Grounding "grounding-rules.md does not name $tool" }
+                }
+                if ($rulesText -notmatch '(?i)claude-5min-workout' -or -not (Test-Path -LiteralPath (Join-Path $RepositoryPath 'plugins\agent-grounding\NOTICE'))) { Add-Finding $plugin Grounding 'attribution or MIT NOTICE is missing' }
+            } else { Add-Finding $plugin Grounding 'assets/grounding-rules.md is missing' }
+
+            $lessonFiles = @(
+                (Join-Path $RepositoryPath 'plugins\agent-grounding\assets\shared-lessons.md'),
+                (Join-Path $RepositoryPath 'plugins\agent-grounding\assets\memory-lessons.template.md'),
+                (Join-Path $RepositoryPath 'MEMORY.md')
+            )
+            $lessonPattern = '^- \[\d{4}-\d{2}-\d{2}\] \[(dev|model|dax|pbir|report|fabric|devops|other)\] \S.*?( \(promoted \d{4}-\d{2}-\d{2}\))?$'
+            $secretPatterns = @(
+                '(?i)\b(password|passwd|secret|api[_-]?key|access[_-]?key|token|bearer|connection[_-]?string)\b\s*[:=]\s*\S+',
+                'AKIA[0-9A-Z]{16}', '-----BEGIN [A-Z ]*PRIVATE KEY-----', 'eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.',
+                '(?i)https?://\S*[?&](sig|token|key|code)=', '(?i)\b(client|tenant)[_ -]?secret\b'
+            )
+            $contentFiles = @($lessonFiles) + @(Join-Path $RepositoryPath 'plugins\agent-grounding\skills\prune-lessons\SKILL.md')
+            foreach ($file in $contentFiles) {
+                if (-not (Test-Path -LiteralPath $file)) { if ($file -notlike '*MEMORY.md') { Add-Finding $plugin Grounding "missing: $file" }; continue }
+                $name = $file.Substring($RepositoryPath.Length).TrimStart('\')
+                $text = [IO.File]::ReadAllText($file)
+                if ($file -like '*MEMORY.md') {
+                    $section = [regex]::Match($text, '(?ims)(^##[ \t]+Lessons[ \t]*\r?\n.*?)(?=^#{1,6}[ \t]|\z)')
+                    $text = $section.Value
+                }
+                foreach ($pattern in $secretPatterns) {
+                    if ($text -match $pattern) { Add-Finding $plugin Grounding "secret-like content in $name (pattern $pattern)" }
+                }
+                if ($lessonFiles -contains $file) {
+                    $inLessons = ($file -like '*shared-lessons.md')
+                    foreach ($line in ($text -split "`r?`n")) {
+                        if ($line -match '^##\s+Lessons\s*$') { $inLessons = $true; continue }
+                        if ($line -match '^#{1,6}\s' -and $line -notmatch '^##\s+Lessons\s*$') { if ($file -notlike '*shared-lessons.md') { $inLessons = $false }; continue }
+                        if ($inLessons -and $line -match '^\s*[-*]\s' -and $line -notmatch $lessonPattern) { Add-Finding $plugin Grounding "malformed lesson line in $name`: $line" }
+                    }
+                }
+            }
+        }
+
         # --- Live (opt-in) -----------------------------------------------------------------
         if ($Live) {
             $liveTarget = Join-Path $agentRoot $plugin
@@ -113,7 +208,7 @@ try {
 }
 
 Write-Output "Claude compatibility check (mode: $(if ($ProjectionRoot) { "ProjectionRoot $ProjectionRoot" } else { $Mode }); live: $(if ($Live) { 'run' } else { 'not run' }))"
-$results.Values | Select-Object Plugin, Skills, Agents, Mcp, Live | Format-Table -AutoSize | Out-String | Write-Output
+$results.Values | Select-Object Plugin, Skills, Agents, Mcp, Grounding, Live | Format-Table -AutoSize | Out-String | Write-Output
 $failed = $false
 foreach ($r in $results.Values) {
     foreach ($finding in $r.Findings) { Write-Output "FAIL $($r.Plugin) $finding"; $failed = $true }

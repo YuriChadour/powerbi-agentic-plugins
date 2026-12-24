@@ -31,3 +31,9 @@ from it), prefer its `plugins/powerbi/skills/*` skills over ad-hoc guidance.
 `powerbi-developer` (implementation), and `pql-tester` (DAX Query View test
 setup/certification/execution) live under `plugins/powerbi/agents/`.
 <!-- powerbi-agentic-plugins:end -->
+
+## Grounding and lessons
+
+Grounding rules arrive through the `agent-grounding` plugin's session-start hook (guidance, not enforcement). Read the repository memory below for durable decisions and confirmed lessons. Use [TROUBLESHOOTING.md](./TROUBLESHOOTING.md) for investigation history and evidence. Propose a lesson after a correction and write it only after the user confirms.
+
+@MEMORY.md

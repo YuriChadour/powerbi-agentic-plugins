@@ -67,6 +67,17 @@
                 "archive",
                 "change-management"
             ]
+        },
+        {
+            "name": "agent-grounding",
+            "description": "Grounding rules for development behaviour and answer verification, delivered at session start, plus a project-scoped lessons loop.",
+            "source": "./plugins/agent-grounding",
+            "version": "0.1.1",
+            "keywords": [
+                "grounding",
+                "lessons",
+                "verification"
+            ]
         }
     ]
 }

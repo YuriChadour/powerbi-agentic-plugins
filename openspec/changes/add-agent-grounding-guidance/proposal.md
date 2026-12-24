@@ -1,5 +1,3 @@
-<!-- DRAFT for review. Items marked FILL need your decision. -->
-
 ## Why
 
 Agents working in this repo and in repos built from it (Power BI, Fabric, DevOps) drift from the real model, report, or tool output: they assume instead of verifying, make sweeping edits, claim success without checking, and repeat corrected mistakes. The Pareto Analysis build (background of FIN-2205) showed the cost: behaviour that was discoverable from the existing report and model was guessed instead.
@@ -17,7 +15,7 @@ The public repo `YuriChadour/claude-5min-workout` (v0.3.1, MIT, authored by Bria
 - Deliver the rules per harness by its best always-on mechanism:
   - Claude Code: a `SessionStart` hook in the new `agent-grounding` plugin prints the rule file into session context. No user file is edited.
   - Codex and Copilot: an installer-owned, marker-delimited block in the user-level instruction file, with backup, manifest hash and idempotent re-run.
-- Add a project-scoped lessons loop (adapted from the workout's `self-learning.md` and `prune-lessons`): on correction the agent proposes a one-line generic lesson and writes it to a repo lessons file only after the user confirms. Lessons are reviewed in PRs and never hold credentials or client data.
+- Add a project-scoped lessons loop (adapted from the workout's `self-learning.md` and `prune-lessons`): on correction the agent proposes a one-line generic lesson and writes it to the `## Lessons` section of root `MEMORY.md` only after the user confirms. Lessons are reviewed in PRs and never hold credentials or client data.
 - Lesson lines use a fixed, parseable format (`- [YYYY-MM-DD] [area] text`) and a `(promoted YYYY-MM-DD)` marker, so a later cross-repo promotion job can read them reliably. The prune skill removes promoted lines.
 - Add an empty `shared-lessons.md` next to the rule file. It is delivered with the rules to every harness and covered by the same parity checks. Populating it from repo lessons is the follow-up change `add-lessons-promotion`.
 - Add a Claude-Code `SessionStart` lessons nudge. Hooks are offline and non-blocking.
@@ -36,7 +34,7 @@ The public repo `YuriChadour/claude-5min-workout` (v0.3.1, MIT, authored by Bria
 - `codex-team-setup`: "Setup supports repeatable target-scoped updates and recovery" gains the managed grounding block in Codex and Copilot user instruction files (backup, hash ownership, conflict reporting).
 - `repository/claude-compatibility`: "Setup script installs for Claude Code" gains the `agent-grounding` plugin with its hooks, and removal (with backup and notice) of the legacy hand-copied CLAUDE.md block.
 
-Delta spec files for both are not yet created (see tasks 1.3).
+Delta specs for both are under `specs/`.
 
 ## Impact
 

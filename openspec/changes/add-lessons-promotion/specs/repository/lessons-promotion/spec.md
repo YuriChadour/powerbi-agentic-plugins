@@ -5,7 +5,7 @@ Defines how generic lessons from per-repo lessons files are collected, approved 
 ## ADDED Requirements
 
 ### Requirement: Lessons are collected from a configured set of repos
-The `promote-lessons` skill SHALL read the lessons file from the default branch of each configured repo, SHALL NOT run code from those repos, and SHALL report any repo it could not read.
+The `promote-lessons` skill SHALL read only the `## Lessons` section of root `MEMORY.md` from the default branch of each configured repo, SHALL NOT run code from those repos, and SHALL report any repo it could not read. A missing Lessons section contains no candidates. Source marking SHALL edit only approved lines within that section.
 
 #### Scenario: Repo unreadable
 - **WHEN** a configured repo cannot be read

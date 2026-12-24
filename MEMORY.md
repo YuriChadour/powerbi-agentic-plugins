@@ -99,3 +99,16 @@ commit before push, Jira-comment, or PR handling.
 If no publishable changes are staged, the script reports that no publishable
 handoff changes exist and exits without committing. After the commit, offer
 the Jira summary comment and PR independently according to the Jira workflow.
+
+## Recording lessons
+
+Propose one generic lesson after a correction. Record it in the Lessons section
+after the user confirms. Use the format `- [YYYY-MM-DD] [area] text`, with an
+area of dev, model, dax, pbir, report, fabric, devops, or other. Exclude client
+data, positions, credentials, and non-public firm information. Use the
+`prune-lessons` skill to review entries. A `(promoted YYYY-MM-DD)` suffix records
+that a reviewed lesson was copied into shared guidance.
+
+## Lessons
+
+- [2026-12-24] [dev] Before introducing a new repository guidance file, check existing memory conventions and define a single authoritative home for overlapping content.

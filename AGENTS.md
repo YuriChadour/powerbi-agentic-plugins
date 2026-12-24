@@ -25,6 +25,12 @@ defaults to `All`. Verify Codex through `%USERPROFILE%\.codex\skills` and `.code
 verify Copilot with `copilot plugin list`, and verify Claude Code with `claude plugin list` and `scripts\test-claude-compatibility.ps1`. Do not present one target's verification
 command as verification for the other, and use `-Force` only for an installer-owned update.
 
+## Grounding and lessons
+
+Development behaviour and answer-grounding rules come from the `agent-grounding` plugin (Claude Code: session-start hook; Codex and Copilot: an installer-managed block in the user-level instruction file). They are guidance, not enforcement. Firm and organization policy is out of scope and comes from the organization instructions.
+
+Read [MEMORY.md](./MEMORY.md) at the start of a task for durable project decisions and confirmed lessons. Use [TROUBLESHOOTING.md](./TROUBLESHOOTING.md) for investigation history and evidence. When the user corrects you, propose one generic lesson line and write it only after the user confirms; never record client data, positions, credentials or non-public firm information. Use the `prune-lessons` skill to curate it.
+
 ## Primary Reference
 Fabric REST APIs: https://learn.microsoft.com/en-us/rest/api/fabric/articles/
 
